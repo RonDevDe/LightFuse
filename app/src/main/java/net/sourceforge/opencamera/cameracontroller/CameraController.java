@@ -492,6 +492,14 @@ public abstract class CameraController {
     /** OpenBracket: take every exposure twice (3x2). Only implemented for Camera2. */
     public void setExpoBracketingDouble(boolean want_double) {
     }
+    /** LightFuse: longest single exposure of an HDR series in ns; brighter steps use a higher ISO. 0 off. */
+    public void setBracketMaxExposure(long ns) {
+    }
+
+    /** LightFuse: frames of a night series that also give a RAW image; null for all. */
+    public void setNightRawMask(boolean [] mask) {
+    }
+
     /** LightFuse: asked before every further frame of a slow exposure burst; false lets the frame wait. */
     public void setSlowBurstGate(java.util.function.BooleanSupplier gate) {
     }

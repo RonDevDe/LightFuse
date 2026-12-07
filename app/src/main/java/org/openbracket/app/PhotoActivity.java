@@ -45,6 +45,10 @@ public final class PhotoActivity extends Activity {
     private static final String EXTRA_ID = "id";
     private static final int REQ_MAP = 1, REQ_DELETE = 2, REQ_RENAME = 3;
     private static final String EXTRA_FULL = "full";
+    private static final String EXTRA_TAB = "tab"; // the open tab stays when swiping to the next photo
+    private static final String EXTRA_SCROLL = "scroll"; // and so does the scroll position
+    /** Last chosen tab while the app runs, so a photo opened from the gallery or map shows it too. */
+    private static int lastTab;
     /** Order of the gallery the photo was opened from, for swiping. */
     static List<Long> sequence = new ArrayList<>();
     private FrameLayout full;
@@ -63,7 +67,7 @@ public final class PhotoActivity extends Activity {
     private volatile boolean destroyed;
 
     static void open(Activity a, PhotoItem p) {
-        a.startActivity(new Intent(a, PhotoActivity.class).putExtra(EXTRA_ID, p.id).putExtra(EXTRA_SEQ, ids()));
+        a.startActivity(new Intent(a, PhotoActivity.class).putExtra(EXTRA_ID, p.id).putExtra(EXTRA_TAB, lastTab).putExtra(EXTRA_SEQ, ids()));
     }
 
     private static final String EXTRA_SEQ = "seq";
@@ -104,7 +108,7 @@ public final class PhotoActivity extends Activity {
         });
         bar.addView(favorite);
         root.addView(bar);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         LinearLayout body = Ui.column(this);
         image = new ZoomImageView(this);
         image.setBackgroundColor(0xFF000000);
@@ -211,6 +215,12 @@ public final class PhotoActivity extends Activity {
         renderFavorite();
         renderTags();
         renderPlace();
+        int startTab = getIntent().getIntExtra(EXTRA_TAB, 0);
+        if( startTab > 0 && startTab < tabs.length )
+            showTab(startTab);
+        final int startScroll = getIntent().getIntExtra(EXTRA_SCROLL, 0);
+        if( startScroll > 0 )
+            scroll.post(() -> scroll.scrollTo(0, startScroll));
         loadImage();
     }
 
@@ -258,7 +268,7 @@ public final class PhotoActivity extends Activity {
             Toast.makeText(this, i < 0 ? R.string.ob_swipe_none : step > 0 ? R.string.ob_swipe_last : R.string.ob_swipe_first, Toast.LENGTH_SHORT).show();
             return true;
         }
-        startActivity(new Intent(this, PhotoActivity.class).putExtra(EXTRA_ID, (long)sequence.get(i+step)).putExtra(EXTRA_FULL, full.getVisibility() == View.VISIBLE).putExtra(EXTRA_SEQ, ids()));
+        startActivity(new Intent(this, PhotoActivity.class).putExtra(EXTRA_ID, (long)sequence.get(i+step)).putExtra(EXTRA_FULL, full.getVisibility() == View.VISIBLE).putExtra(EXTRA_TAB, tab).putExtra(EXTRA_SCROLL, scroll.getScrollY()).putExtra(EXTRA_SEQ, ids()));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
         return true;
@@ -342,6 +352,8 @@ public final class PhotoActivity extends Activity {
                         if( b != null ) {
                             shownBitmap = b;
                             image.setImageBitmap(b);
+                            if( tab == 2 && !qualityDone )
+                                loadQuality(); // quality tab kept from the previous photo
                             if( full.getVisibility() == View.VISIBLE )
                                 fullImage.setImageBitmap(b);
                         }
@@ -368,6 +380,7 @@ public final class PhotoActivity extends Activity {
     // tabs
     private Button[] tabs;
     private int tab;
+    private ScrollView scroll;
     private LinearLayout general, quality, compare, strip;
     private TextView meta, qualityText, compareInfo;
     private QualityView qualityChart;
@@ -379,6 +392,7 @@ public final class PhotoActivity extends Activity {
 
     private void showTab(int which) {
         tab = which;
+        lastTab = which;
         for(int t=0;t<tabs.length;t++) {
             tabs[t].setTextColor(t == which ? Ui.ACCENT_TEXT : Ui.TEXT);
             tabs[t].setBackground(Ui.shape(this, t == which ? Ui.ACCENT_DARK : Ui.SURFACE, t == which ? Ui.ACCENT : Ui.LINE, 22));

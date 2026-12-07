@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 8. November 2026, Version 0.5.2
+Stand: 8. November 2026, Version 0.5.3
 
 ## Von dir entschieden
 
@@ -18,6 +18,10 @@ Stand: 8. November 2026, Version 0.5.2
 | Name | LightFuse HDR Camera |
 | Icon | Kamera mit Bergen und drei farbigen Lichtstrahlen, die im Objektiv verschmelzen |
 | Nachtmodus RAW (0.5.0) | RAW standardmäßig an, abschaltbar |
+| RAW (0.5.3) | Standard RAW+JPEG mit höchstens 3 RAW in unterschiedlichen Helligkeiten; wählbar „Nur JPEG“ und „Nur RAW“, letzteres höchstens 5 Bilder |
+| HDR aus der Hand (0.5.3) | Kein Einzelbild länger als 1/4 s |
+| Automatik (0.5.3) | Rote Abweichungsflächen (je größer, desto schlechter), Ausrichtung und Schärfe entscheiden über die Bilder |
+| Nachtpunkte (0.5.3) | Feste Ringe an den gespeicherten markanten Punkten, Pfeil zur Abweichung je Punkt, damit Drehung sichtbar wird |
 | Nachtserie (0.5.0) | 5 Belichtungsstufen × 3 Bilder als Standard, einstellbar |
 | Automatische Wahl (0.5.0) | Die Automatik wählt die Variante, die bei Verwacklung am nächsten am Normalbild liegt, aber deutlich heller ist und mehr Details in Schatten und dunklen Bereichen zeigt |
 
@@ -96,7 +100,7 @@ Stand: 8. November 2026, Version 0.5.2
 | 69 | Nachtstufen −2, −1, 0, +1, +2 EV bei 5 Stufen (bei 3 Stufen −2, 0, +2), dunkle zuerst; hellere Stufen erst längere Zeit bis zur Grenze, dann höhere ISO | Mehr Tonwerte im JPEG ohne längere Verwacklung |
 | 70 | Phase 1 = 3 × 1,2 s Sucher dunkel, hell, normal; Phase 2 nimmt jedes Bild, sobald Punkte grün und 0,3 s ruhig sind, höchstens 4 s Wartezeit pro Bild | Dein Ablauf; die Wartegrenze verhindert ein Hängenbleiben |
 | 71 | Ampel: grün unter 0,75, gelb unter 2, rot ab 2 Pixel im 192 Pixel breiten Sucherbild; rote Bilder wählt die Prüfung ab | Etwa 0,4 % und 1 % der Bildbreite |
-| 72 | RAW bei Nachtserien bis 21 Bilder | Die DNG bleiben bis zum Serienende im Speicher |
+| 72 | RAW bei Nachtserien bis 21 Bilder; ersetzt durch Nr. 87 (0.5.3) | Die DNG bleiben bis zum Serienende im Speicher |
 | 74 | Nachtpunkte zeigen die gemeinsame Bewegung (Median, dann Mittel der Punkte innerhalb 1,5 Pixel davon), geglättet; abweichende Punkte grau und ersetzt; ruhiger Lagesensor überstimmt einen einzelnen zweifelhaften Punkt | Echte Verwacklung bewegt alle Punkte gleich; einzelne springende Punkte waren Rauschen (0.5.1) |
 | 75 | Verfolgung mit 13×13-Feldern auf gleich aufgehelltem Bild, Mindestkontrast höher | Weniger Treffer im Rauschen (0.5.1) |
 | 76 | Nacht zielt wieder auf die Startpunkte, aber ohne Lagesensor; grün bis 1,5 Pixel (192 breit) und ruhig; Freigabe nach 120 ms; Phase 1 3 × 0,8 s; höchstens 2 s Warten pro Bild | Dein Feedback: Sensor erschwerte das Treffen, Aufnahme dauerte zu lange; der Rest wird über die gespeicherte Verschiebung ausgeglichen (0.5.2) |
@@ -108,6 +112,20 @@ Stand: 8. November 2026, Version 0.5.2
 | 82 | Nacht gilt als hell, wenn ISO × Belichtungszeit unter 1 liegt (Tag etwa 0,2, Zimmer etwa 3, Nacht ab 50); dann Merge aus JPEG | Am Tag ist der RAW-Weg schlechter |
 | 83 | HDR-Standard ohne gespeicherte Einstellung: Klar 70 %; lokale Tonverfahren auf mittleres Grau 0,45 angehoben (0,8–3×); Klar behält mehr Farbe | Näher an HDR+, siehe Vergleichsbild 0.5.2 |
 | 84 | Fotoansicht: Zoom bis 12×; Bildvergleich untereinander, gemeinsame Position über Bildmitte und Zoom relativ zur Bildgröße | Funktioniert auch bei Bildern verschiedener Größe |
+| 85 | HDR: hellere Stufen über höhere ISO statt längerer Zeit, sobald 1/4 s erreicht ist; gleiche Anfrage-Logik wie Nacht | Vorher bis 4,3 s je Bild im Dunkeln (0.5.3) |
+| 86 | Nachthelligkeit: Ziel mittleres Grau 0,45 − 0,25 × Dunkelheit, Reinhard-Eingang um bis zu 80 % gedämpft, Schatten entsättigt; Automatik zielt auf Helligkeit 55–80 statt 60–95 | LightFuse war etwa doppelt so hell wie Pixel, Schatten 3–10×, violettes Farbrauschen (0.5.3) |
+| 87 | RAW+JPEG: RAW nur für das mittlere Bild der dunkelsten, mittleren und hellsten Stufe; HDR mit RAW ebenso höchstens 3 RAW; „Nur RAW“ nimmt eine Aufnahme je Stufe, höchstens 5 Stufen (bei 7 Stufen werden es 5) | Deine Vorgabe; die Kamera hängt die RAW-Ausgabe nur an diese Anfragen (0.5.3) |
+| 88 | Wer den alten RAW-Schalter aus hatte, bekommt „Nur JPEG“ | Einstellung bleibt sinngemäß erhalten (0.5.3) |
+| 89 | Neuer Schalter „RAW-Dateien behalten“, Standard aus: DNG werden gelöscht, sobald das Bild gespeichert ist, auch wenn die JPEG-Einzelbilder bleiben | Dein Wunsch „RAW nach dem Merge löschen, außer behalten“; ohne Speichern bleibt alles (Nr. 8) (0.5.3) |
+| 90 | Gemischter Merge in Sensor-Ausrichtung: Plan und Feinausrichtung aus den JPEGs, Bilder mit DNG liefern ihre Pixel aus dem RAW. Das RAW wird über eine Helligkeitskurve (Viertelblenden) und eine 3×3-Farbmatrix an das JPEG desselben Bildes angeglichen | Gemessen an 175157_8: JPEG und DNG pixelgenau deckungsgleich; Kamera-JPEG tiefe Schatten etwa 7× dunkler, Mitten 1,3× heller, gesättigter. Restabweichung R 9 %, G 8 %, B 17 % statt 28/49 % mit einem Faktor (0.5.3) |
+| 91 | Gemischter Merge ohne die Nachtpunkt-Verschiebung als Startwert | Sie ist in Sucher-Ausrichtung gemessen, der gemischte Merge rechnet in Sensor-Ausrichtung; die Feinausrichtung bleibt (0.5.3) |
+| 92 | Passen JPEG und DNG nicht in der Größe, wird nur aus JPEG gemerged | Sicherer Rückfall (0.5.3) |
+| 93 | Jede RAW-Zeile wird nur einmal entwickelt (Zwischenspeicher für zwei Zeilen), kleine Kopie und Halbbild für die Ausrichtung in einem Durchlauf | Vorher bis zu 4 Entwicklungen je Bild (0.5.3) |
+| 94 | Automatik: ein Merge mit 4 Tonverfahren statt 3 Probe-Merges plus 7 Tonverfahren; Bild fällt raus bei roter Fläche über max(3 %, 2 × Median), Schärfe unter 70 % der besten seiner Stufe oder Bewegung ab 1,2 px; jede Stufe behält ihr bestes Bild | Deine Vorgabe; schneller (0.5.3) |
+| 95 | Vergleichsbild der Automatik: ist das mittlere Bild fast schwarz (Helligkeit unter 25), das hellste nicht ausgefressene Bild; unter Helligkeit 4 heißt es „nicht messbar“ statt 0 % oder +6 EV | Graue Vorschau und „+6 EV“ in der Nachtserie vom 8.11. (0.5.3) |
+| 96 | Freigabe pro Nachtbild: 75 % der Punkte innerhalb der Grenze (nicht der Mittelwert); Verschiebung für den Merger nur, wenn mindestens 2 Punkte sie messen; Merger verwirft eine Verschiebung über 3 % der Bildbreite | Ein verdrehtes Handy trifft nicht alle Punkte gleich; falsche Startwerte machten Doppelbilder (0.5.3) |
+| 97 | Aufgehellter Nachtsucher: unter mittlerer Helligkeit 35 erscheint ein gemitteltes (etwa 4 Bilder), auf Mitte 100 angehobenes Bild über dem Sucher, aus über 55 verschwindet es; alle 0,2 s, 480 Pixel breit. Die Bildrate des Suchers bleibt, Open Camera nimmt schon den Bereich mit der niedrigsten Mindestrate | Längere Sucherbelichtung bieten die meisten Geräte nicht an (0.5.3) |
+| 98 | Fotoansicht merkt sich den zuletzt gewählten Tab, solange die App läuft, auch beim Öffnen aus Galerie oder Karte; beim Wischen bleibt die Scroll-Position | Dein Wunsch (Metadaten offen lassen) (0.5.3) |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2

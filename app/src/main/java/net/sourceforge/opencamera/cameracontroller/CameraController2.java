@@ -4880,6 +4880,23 @@ public class CameraController2 extends CameraController {
 
     // LightFuse: night series, longest single exposure in ns, 0 when off
     private long night_max_exposure_time;
+    // LightFuse: longest single exposure of an HDR series in ns (handheld), 0 when off; brighter steps then use ISO
+    private long bracket_max_exposure_time;
+
+    @Override
+    public void setBracketMaxExposure(long ns) {
+        this.bracket_max_exposure_time = ns;
+    }
+
+    // LightFuse: which frames of a night series also give a RAW image, null for all
+    private volatile boolean [] night_raw_mask;
+    private int night_raw_count;
+
+    @Override
+    public void setNightRawMask(boolean [] mask) {
+        this.night_raw_mask = mask;
+    }
+
     // LightFuse: exposure time and ISO of every night request, pairs
     private volatile long [] night_request_info;
     // LightFuse: asked before every further frame of a slow burst; false waits and asks again
@@ -7568,14 +7585,28 @@ public class CameraController2 extends CameraController {
                 // first get a longer time up to the allowed limit, then a higher ISO, so the JPEG
                 // keeps more tones in the dark. The camera takes them one after the other.
                 double [] night_evs = expo_bracketing_evs;
-                boolean night_series = night_max_exposure_time > 0 && night_evs != null && night_evs.length == expo_bracketing_n_images
+                long series_limit = night_max_exposure_time > 0 ? night_max_exposure_time : bracket_max_exposure_time;
+                boolean night_series = series_limit > 0 && night_evs != null && night_evs.length == expo_bracketing_n_images
                         && iso_range != null && stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY) != null;
                 if( night_series ) {
                     int night_iso = stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY);
                     double light = (double)night_iso*base_exposure_time;
-                    long limit = Math.min(night_max_exposure_time, max_exposure_time);
+                    long limit = Math.min(series_limit, max_exposure_time);
                     night_request_info = new long[night_evs.length*2];
+                    boolean [] raw_mask = night_raw_mask;
+                    boolean has_raw_target = raw_todo && imageReaderRaw != null;
+                    night_raw_count = 0;
                     for(int i=0;i<night_evs.length;i++) {
+                        // LightFuse: RAW only for the frames the mask names, the others JPEG only
+                        boolean raw_here = has_raw_target && (raw_mask == null || (i < raw_mask.length && raw_mask[i]));
+                        if( has_raw_target ) {
+                            if( raw_here )
+                                stillBuilder.addTarget(imageReaderRaw.getSurface());
+                            else
+                                stillBuilder.removeTarget(imageReaderRaw.getSurface());
+                        }
+                        if( raw_here )
+                            night_raw_count++;
                         double want = light*Math.pow(2.0, night_evs[i]);
                         long time = Math.max(min_exposure_time, Math.min(limit, (long)(want/night_iso)));
                         int iso = (int)Math.round(want/time);
@@ -7590,6 +7621,8 @@ public class CameraController2 extends CameraController {
                         night_request_info[i*2] = time;
                         night_request_info[i*2+1] = iso;
                     }
+                    if( has_raw_target )
+                        stillBuilder.addTarget(imageReaderRaw.getSurface());
                     n_half_images = 0;
                 }
                 if( !night_series ) {
@@ -7778,7 +7811,7 @@ public class CameraController2 extends CameraController {
                 n_burst = requests.size() - n_dummy_requests;
                 n_burst_total = n_burst;
                 n_burst_taken = 0;
-                n_burst_raw = raw_todo ? n_burst : 0;
+                n_burst_raw = raw_todo ? (night_request_info != null && night_raw_mask != null ? night_raw_count : n_burst) : 0;
                 if( MyDebug.LOG ) {
                     Log.d(TAG, "n_burst: " + n_burst);
                     Log.d(TAG, "burst_single_request: " + burst_single_request);

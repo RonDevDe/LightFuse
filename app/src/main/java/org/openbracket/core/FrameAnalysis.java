@@ -21,6 +21,8 @@ public final class FrameAnalysis {
         public double sharpness; // 0..100, relative to the sharpest frame of the group
         public double difference; // percent of pixels that still differ from the reference
         public boolean reference; // the frame all others are aligned to
+        /** Shift and red areas mean something: false when this frame or the reference is nearly black. */
+        public boolean measurable = true;
     }
 
     private static final int MAX_LEVEL_SHIFT = 2, LEVELS = 3;
@@ -361,6 +363,7 @@ public final class FrameAnalysis {
             f.shiftY = s[1];
             f.shiftPercent = 100.0*Math.hypot(s[0], s[1])/w;
             f.difference = difference(lumas.get(refIndex), lumas.get(f.index), w, h, s[0], s[1]);
+            f.measurable = f.brightness >= MEASURABLE && frames.get(refIndex).brightness >= MEASURABLE;
         }
         return frames;
     }
@@ -411,5 +414,74 @@ public final class FrameAnalysis {
         if( shift > 2.5 || diff > 8.0 )
             return 2;
         return shift > 0.8 || diff > 2.0 ? 1 : 0;
+    }
+
+    /** Why autoSelect left frames out. */
+    public static final class Selection {
+        public boolean[] on;
+        public int byDifference, byBlur, byMotion;
+    }
+
+    /**
+     * Automatic frame choice from what the review shows: the red difference areas (the larger,
+     * the worse), the sharpness within the same exposure and, for night series, the movement the
+     * control points measured at the moment of release. A frame is left out when its difference
+     * area is above 3 % and more than twice the median of the series, when it reaches less than
+     * 70 % of the sharpest frame of its exposure, or when the points were red. Each exposure
+     * keeps at least its best frame.
+     * @param motion movement per frame from the night log, or null; red from 1.2 preview pixels
+     */
+    /** Median brightness below which a frame holds too little to compare shapes. */
+    public static final double MEASURABLE = 4.0;
+
+    public static Selection autoSelect(List<Frame> frames, float[] motion) {
+        int n = frames.size();
+        Selection s = new Selection();
+        s.on = new boolean[n];
+        double[] diffs = new double[n];
+        int k = 0;
+        for(Frame f : frames)
+            if( !f.reference && f.measurable )
+                diffs[k++] = f.difference;
+        double[] sorted = java.util.Arrays.copyOf(diffs, k);
+        java.util.Arrays.sort(sorted);
+        double median = k == 0 ? 0 : sorted[k/2];
+        double limit = Math.max(3.0, 2.0*median);
+        int groups = 0;
+        for(Frame f : frames)
+            groups = Math.max(groups, f.group+1);
+        double[] bestSharp = new double[groups];
+        for(Frame f : frames)
+            bestSharp[f.group] = Math.max(bestSharp[f.group], f.sharpness);
+        for(Frame f : frames) {
+            boolean keep = true;
+            if( !f.reference && f.measurable && f.difference > limit ) {
+                keep = false;
+                s.byDifference++;
+            }
+            else if( f.sharpness < 0.7*bestSharp[f.group] ) {
+                keep = false;
+                s.byBlur++;
+            }
+            else if( motion != null && f.index < motion.length && !Float.isNaN(motion[f.index]) && motion[f.index] >= 1.2f ) {
+                keep = false;
+                s.byMotion++;
+            }
+            s.on[f.index] = keep || f.reference;
+        }
+        // each exposure keeps its best frame
+        for(int g=0;g<groups;g++) {
+            Frame best = null;
+            boolean any = false;
+            for(Frame f : frames)
+                if( f.group == g ) {
+                    any |= s.on[f.index];
+                    if( best == null || score(f) > score(best) )
+                        best = f;
+                }
+            if( !any && best != null )
+                s.on[best.index] = true;
+        }
+        return s;
     }
 }

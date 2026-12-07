@@ -1,8 +1,18 @@
-# Installation und Test LightFuse HDR Camera 0.5.2
+# Installation und Test LightFuse HDR Camera 0.5.3
 
 Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-0.5.2 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 9).
+0.5.3 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 10).
+
+**Neu in 0.5.3:**
+- Nacht: Ergebnis dunkler und natürlicher, näher an Night Sight; Schatten weniger violett. Die Automatik zielt auf mittlere Helligkeit 55–80.
+- Nacht: Feste Ringe an den gespeicherten Punkten, ein Pfeil je Punkt zeigt die Abweichung. Eine Drehung sieht man an unterschiedlich langen oder gegenläufigen Pfeilen. Freigabe, wenn 75 % der Punkte im Ring sind.
+- Nacht: Im Dunkeln wird der Sucher aufgehellt (mehrere Sucherbilder gemittelt, nur zur Ansicht).
+- HDR aus der Hand: kein Einzelbild länger als 1/4 s, heller wird über ISO.
+- RAW: Einstellung „RAW bei Nachtserien“ mit RAW+JPEG (Standard, 3 RAW: dunkelste, mittlere, hellste Stufe), Nur JPEG, Nur RAW (höchstens 5 Bilder). HDR mit RAW speichert höchstens 3 RAW. Neuer Schalter „RAW-Dateien behalten“, Standard aus: die DNG werden nach dem Speichern gelöscht.
+- Merge aus RAW+JPEG: Bilder mit DNG kommen aus dem RAW, an Tonkurve und Farbe ihres JPEG angeglichen; jedes RAW wird nur einmal entwickelt.
+- Automatik: ein Merge statt vier, Bilder fallen raus bei großer roter Fläche, Unschärfe oder Bewegung; die Zeile nennt, wie viele weshalb. „nicht messbar“ statt 0 % bei fast schwarzen Bildern.
+- Foto: Der gewählte Tab (z. B. Metadaten) bleibt beim Wischen und beim Öffnen weiterer Bilder offen.
 
 **Neu in 0.5.2:**
 - Foto: Zoom mit zwei Fingern, Doppeltipp 3×; Knöpfe unten etwa 60 % so groß; Tabs Allgemein, Metadaten, Bildqualität (Histogramm, Schärfe in 9 Feldern, Kontrast, Tonumfang, Körnung) und Bildvergleich (zweites Bild aus der Serie oder einem Ordner, „Gleiche Bildposition“ zoomt beide gemeinsam).
@@ -18,8 +28,8 @@ Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 ## Bauen
 
 ```bash
-unzip LightFuse-0.5.2-source.zip
-cd lightfuse-0.5.2
+unzip LightFuse-0.5.3-source.zip
+cd lightfuse-0.5.3
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -31,7 +41,7 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.5.2.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.3.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
 
 ### Bauen, prüfen und abliefern in einem Lauf
 
@@ -40,7 +50,7 @@ Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version au
 ```bash
 ./scripts/android/build-and-deliver.sh
 # Ziel und Telegram nach Bedarf:
-LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-2 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-3 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
 ```
 
 Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.
@@ -105,17 +115,29 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 | 29 | Nacht, Phase 2, Handy leicht verschieben und zurück | Punkte gelb/rot, nach Rückkehr in den Kreis sofort grün und Auslösen |
 | 30 | Nacht am Tag | Hinweis „Hell genug …“, Ergebnis aus JPEG |
 | 31 | HDR 5×2 gleiche Szene wie am 8.11. | Bildbeschreibung „Stufen -3 / -1.5 / 0 / +1.5 / +3 EV“, Ecken schärfer |
+| 32 | 0.5.3: Nacht an den drei Orten vom 8.11. (ohne Ort 3), gleichzeitig Pixel Night Sight | Helligkeit ähnlich wie Pixel, Schatten neutral grau statt violett |
+| 33 | Nacht, Sucher in fast völliger Dunkelheit | Aufgehelltes, ruhiges Bild über dem Sucher; wird es heller, verschwindet es |
+| 34 | Nacht, Auslöser, Handy leicht drehen | Ringe bleiben an Ort und Stelle, Pfeile zeigen verschieden lang oder gegenläufig |
+| 35 | HDR in der Dämmerung oder im Zimmer | Keine Belichtung über 1/4 s (Bildbeschreibung oder EXIF der Einzelbilder), deutlich schneller |
+| 36 | Einstellungen › Nachtmodus › RAW bei Nachtserien | Auswahl RAW+JPEG (3 RAW), Nur JPEG, Nur RAW (max. 5); darunter „RAW-Dateien behalten“ |
+| 37 | Nacht 5×3 mit RAW+JPEG, „Einzelbilder behalten“ und „RAW-Dateien behalten“ an | Originale: 15 JPEG, 3 DNG mit den Nummern _01, _07, _13; Bildbeschreibung endet mit „· RAW (3/15)“ |
+| 38 | Dasselbe mit „RAW-Dateien behalten“ aus, Bild speichern | DNG weg, JPEG-Einzelbilder bleiben |
+| 39 | Nur RAW, 7 Stufen eingestellt | Serie mit 5 Bildern, 5 DNG, Kopfzeile zeigt 5×1 |
+| 40 | Serienprüfung Nacht | Zeile „Automatik: … · ausgelassen: x rote Abweichung, y unscharf, z bewegt“; fast schwarze Bilder „zu dunkel: nicht messbar“ |
+| 41 | Foto, Tab Metadaten, wischen und aus der Galerie ein anderes Bild öffnen | Metadaten bleiben offen |
 
-**Bitte messen:** Dauer der Nachtserie 5×3 mit und ohne RAW bis zur Serienprüfung, Dauer der Automatik und des fertigen Bildes.
+**Bitte messen:** Dauer der Nachtserie 5×3 mit RAW+JPEG, Nur JPEG und Nur RAW bis zur Serienprüfung, Dauer der Automatik und bis zum fertigen Bild; HDR 5×2 im Zimmer.
 
 **Bei Fehlern bitte schicken:** Nummer aus der Liste, Bildschirmfoto und bei Bau-Fehlern die Protokolle aus `build-run/logs`.
 
 ## Grenzen dieser Version
 
-- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 55 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
+- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 59 Unit-Tests, simulierte Nachtserien aus dem Waldbild und die RAW-Angleichung an deinem Bildpaar 175157_8.
+- Gemischter Merge: Die RAW-Bilder werden an das Kamera-JPEG angeglichen, Restabweichung im Mittel etwa 8–17 % je Farbe (lokale Tonwertanpassung der Kamera). Er nutzt die Nachtpunkt-Verschiebung nicht als Startwert, die Feinausrichtung läuft wie sonst.
+- Der aufgehellte Sucher ist nur eine Ansicht, er verzögert sich um etwa 0,2–0,8 s und verschmiert bei schnellem Schwenken.
 - Nacht: Die Freigabe pro Bild nutzt die langsame Serienaufnahme der Kamera. Während einer langen Belichtung steht der Sucher für diese Zeit still. Der Vergleich der Punkte über verschiedene Belichtungen ist auf echten Geräten noch nicht erprobt; ohne erkennbare Punkte gilt der Lagesensor.
 - Die Automatik bewertet auf kleinen Vorschauen. Sie wählt aus den vorhandenen Bildern und Tonverfahren, sie erfindet nichts dazu. Ihre Gewichtung ist ein erster Stand und braucht deine Vergleichsbilder.
-- RAW bei Nachtserien bis 21 Bilder. Die DNG bleiben bis zum Ende der Serie im Speicher.
+- RAW: höchstens 3 (RAW+JPEG) oder 5 (Nur RAW) DNG je Serie, sie bleiben bis zum Ende der Serie im Speicher.
 - Die Oberfläche bleibt hochkant, Symbole drehen sich im Querformat nicht mit.
 - RAW-Merge: einfache Farbentwicklung (bilinear), ohne Rauschminderung und ohne Objektivkorrektur außer den Objektivschatten. Die Vorschau der Serienprüfung kommt weiter aus den JPEGs.
 - Beide Merger richten Bilder nur durch Verschieben aus, Drehung bleibt sichtbar. Bei Geisterbildern bleibt an Stellen, die im hellen Bild ausgefressen sind, das Bild dort etwas dunkler.

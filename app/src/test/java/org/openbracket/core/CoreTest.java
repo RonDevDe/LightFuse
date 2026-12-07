@@ -815,4 +815,95 @@ public class CoreTest {
         assertEquals(2.4, f[0] + f[3]/16.0, 0.25);
         assertEquals(-1.25, f[1] + f[4]/16.0, 0.25);
     }
+
+    @Test public void autoSelectLeavesOutRedAreasBlurAndMotion() {
+        java.util.List<FrameAnalysis.Frame> fs = new java.util.ArrayList<>();
+        double[][] v = {{0, 90, 0.5}, {0, 88, 9.0}, {1, 95, 0}, {1, 40, 1.0}, {2, 80, 1.2}, {2, 82, 0.8}};
+        for(int i=0;i<v.length;i++) {
+            FrameAnalysis.Frame f = new FrameAnalysis.Frame();
+            f.index = i;
+            f.group = (int)v[i][0];
+            f.sharpness = v[i][1];
+            f.difference = v[i][2];
+            f.reference = i == 2;
+            fs.add(f);
+        }
+        FrameAnalysis.Selection s = FrameAnalysis.autoSelect(fs, new float[]{0, 0, 0, 0, 2f, 0});
+        assertTrue(s.on[0]);
+        assertFalse(s.on[1]); // large red area
+        assertTrue(s.on[2]);
+        assertFalse(s.on[3]); // blurred
+        assertFalse(s.on[4]); // moved
+        assertTrue(s.on[5]);
+        assertEquals(1, s.byDifference);
+        assertEquals(1, s.byBlur);
+        assertEquals(1, s.byMotion);
+    }
+
+    @Test public void rawPlanPicksThreeStepsAndLimitsRawOnly() {
+        double[] evs = NightTracker.stageEvs(5, 3);
+        boolean[] m = RawPlan.mask(evs, RawPlan.MIX);
+        assertArrayEquals(new int[]{1, 7, 13}, RawPlan.frames(m)); // middle frame of the darkest, middle and brightest step
+        assertEquals(0, RawPlan.frames(RawPlan.mask(evs, RawPlan.JPEG)).length);
+        assertEquals(15, RawPlan.frames(RawPlan.mask(evs, RawPlan.RAW)).length);
+        assertArrayEquals(new int[]{0, 2, 4}, RawPlan.frames(RawPlan.mask(new double[]{-3, -1.5, 0, 1.5, 3}, "mix")));
+        assertArrayEquals(new int[]{0, 1, 2}, RawPlan.frames(RawPlan.mask(new double[]{-2, 0, 2}, null)));
+        assertArrayEquals(new int[]{5, 1}, RawPlan.nightShape(7, 3, RawPlan.RAW));
+        assertArrayEquals(new int[]{7, 3}, RawPlan.nightShape(7, 3, RawPlan.MIX));
+    }
+
+    @Test public void rawMatchFollowsTheJpegCurveAndColour() {
+        int n = 6000;
+        int[] jpeg = new int[n], raw = new int[n];
+        float[] lin = new float[256];
+        for(int v=0;v<256;v++)
+            lin[v] = RawMatch.decode(v);
+        java.util.Random rnd = new java.util.Random(3);
+        float[] colour = {1.1f, 1f, 0.8f};
+        for(int i=0;i<n;i++) {
+            float v = (float)Math.pow(2, -9 + 8.5*rnd.nextDouble());
+            float tone = v < 0.02f ? 0.4f : 1.25f; // dark shadows pressed down, middle tones lifted
+            int p = 0xFF000000, q = 0xFF000000;
+            for(int c=0;c<3;c++) {
+                float tint = 0.7f + 0.6f*rnd.nextFloat(); // coloured pixels, so the colour matrix is defined
+                p |= DngRaw.encode8(Math.min(1f, v*tint*tone*colour[c]))<<(16-8*c);
+                q |= DngRaw.encode8(v*tint)<<(16-8*c);
+            }
+            jpeg[i] = p;
+            raw[i] = q;
+        }
+        RawMatch.Curve k = RawMatch.curve(jpeg, raw, lin);
+        float[] mid = {0.1f, 0.1f, 0.1f};
+        k.apply(mid);
+        assertEquals(0.125f*colour[0], mid[0], 0.015f);
+        assertEquals(0.125f*colour[2], mid[2], 0.015f);
+        float[] deep = {0.005f, 0.005f, 0.005f};
+        k.apply(deep);
+        assertEquals(0.002f, deep[1], 0.0006f);
+    }
+
+    @Test public void nightViewAveragesAndLifts() {
+        int w = 40, h = 30, n = w*h;
+        java.util.Random rnd = new java.util.Random(5);
+        NightView v = new NightView();
+        int[] out = null;
+        for(int f=0;f<6;f++) {
+            int[] px = new int[n];
+            for(int i=0;i<n;i++) {
+                int l = Math.max(0, Math.min(255, 12 + (int)Math.round(rnd.nextGaussian()*6)));
+                px[i] = 0xFF000000 | (l<<16) | (l<<8) | l;
+            }
+            out = v.update(px, w, h);
+        }
+        double mean = 0, var = 0;
+        for(int p : out)
+            mean += (p>>8)&255;
+        mean /= n;
+        for(int p : out)
+            var += Math.pow(((p>>8)&255) - mean, 2);
+        double sd = Math.sqrt(var/n);
+        assertTrue("brighter: " + mean, mean > 70 && mean < 130);
+        assertTrue("grain lower than a plain gain of " + v.gain() + ": " + sd, sd < 6*v.gain()*0.75);
+        assertEquals(12, NightView.median(new int[]{10, 12, 50}));
+    }
 }

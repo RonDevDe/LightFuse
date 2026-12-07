@@ -98,6 +98,8 @@ public final class HdrMerge {
         /** 8-bit value to linear: sRGB, or the camera curve learned from the series. */
         float[] linear = LINEAR;
         public boolean learnedCurve() { return linear != LINEAR; }
+        /** 8-bit value to linear as used for this series. */
+        public float[] linear() { return linear; }
         public boolean inDarkest(int frame) { return darkest_[frame]; }
 
         /** Largest exposure factor, the value of a pixel in the brightest frame is linear*maxExposure. */

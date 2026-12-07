@@ -351,41 +351,17 @@ public final class ReviewActivity extends Activity {
         }
         final MergeRecipe base = options.copy();
         final int normal = normalFrame();
-        final List<boolean[]> sets = new ArrayList<>();
-        sets.add(FrameAnalysis.recommendAll(analysis));
-        boolean[] every = new boolean[frames.size()];
-        java.util.Arrays.fill(every, true);
-        boolean[] one = FrameAnalysis.recommend(analysis);
-        for(boolean[] c : new boolean[][]{every, one}) {
-            boolean dup = false;
-            for(boolean[] o : sets)
-                dup |= java.util.Arrays.equals(o, c);
-            if( !dup )
-                sets.add(c);
-        }
+        // frames: from the red difference areas, sharpness and the night movement; no probe merges
+        final FrameAnalysis.Selection pick = FrameAnalysis.autoSelect(analysis, NightLog.get(this, this.base));
         final int run = ++generation;
         busy.setVisibility(View.VISIBLE);
         verdict.setText(R.string.ob_auto_running);
         worker.execute(() -> {
             try {
                 int[] ref = smalls.get(normal);
-                AutoPick.Score[] frameScores = new AutoPick.Score[sets.size()];
-                int[] counts = new int[sets.size()];
-                MergeRecipe natural = base.copy();
-                natural.tone = ToneOps.NATURAL;
-                natural.superTone = 0;
-                for(int k=0;k<sets.size();k++) {
-                    if( run != generation )
-                        return;
-                    List<Integer> picks = picksOf(sets.get(k));
-                    counts[k] = picks.size();
-                    Merger.Result r = mergeOf(picks, natural, null);
-                    frameScores[k] = AutoPick.score(ref, pixels(r.bitmap, lumaW, lumaH), lumaW, lumaH);
-                    r.bitmap.recycle();
-                }
-                int bestSet = AutoPick.chooseFrames(frameScores, counts);
-                List<Integer> picks = picksOf(sets.get(bestSet));
-                int[] tones = {ToneOps.NATURAL, ToneOps.FILMIC, ToneOps.BRIGHT, ToneOps.DETAIL, ToneOps.SHADOWS, ToneOps.CLEAR, ToneOps.NIGHT};
+                List<Integer> picks = picksOf(pick.on);
+                // tone: one merge, four tone methods
+                int[] tones = {ToneOps.NATURAL, ToneOps.CLEAR, ToneOps.NIGHT, ToneOps.FILMIC};
                 Merger.Result r = mergeOf(picks, base, tones);
                 AutoPick.Score[] toneScores = new AutoPick.Score[tones.length];
                 for(int k=0;k<tones.length;k++)
@@ -395,18 +371,20 @@ public final class ReviewActivity extends Activity {
                 for(int k=0;k<tones.length;k++)
                     if( k != bestTone )
                         r.variants[k].recycle();
-                final boolean[] set = sets.get(bestSet);
                 final int tone = tones[bestTone];
                 final AutoPick.Score sc = toneScores[bestTone];
-                final double similarity = frameScores[bestSet].similarity;
                 main.post(() -> {
                     if( destroyed || run != generation )
                         return;
-                    chosen = set;
+                    chosen = pick.on;
                     options.tone = tone;
                     changed();
-                    autoNote = getString(R.string.ob_auto_result, getString(MergeOptionsUi.TONE_NAMES[tone]), picks.size(),
-                            String.format(Locale.GERMANY, "%+.1f", sc.gainEv), Math.round(similarity*100));
+                    String left = pick.byDifference + pick.byBlur + pick.byMotion == 0 ? getString(R.string.ob_auto_all)
+                            : getString(R.string.ob_auto_left_out, pick.byDifference, pick.byBlur, pick.byMotion);
+                    // against a nearly black comparison frame the brightness gain says nothing
+                    boolean gainKnown = !Double.isNaN(sc.gainEv) && Math.abs(sc.gainEv) <= 8 && comparisonMeasurable();
+                    autoNote = getString(R.string.ob_auto_result2, getString(MergeOptionsUi.TONE_NAMES[tone]), picks.size(),
+                            gainKnown ? String.format(Locale.GERMANY, "%+.1f", sc.gainEv) : getString(R.string.ob_not_measurable), left);
                     busy.setVisibility(View.GONE);
                     image.setImageBitmap(shown);
                     renderStrip();
@@ -436,8 +414,24 @@ public final class ReviewActivity extends Activity {
         return Merger.ownPreview(chosenFrames, small, lumaW, lumaH, tracked(t, picks), knownOf(picks), tones);
     }
 
-    /** The normal frame: the sharpest of the middle exposure group. */
+    /**
+     * The frame the result is compared with: the sharpest of the middle exposure; in the dark,
+     * when that is nearly black, the brightest frame that is not washed out.
+     */
     private int normalFrame() {
+        int bright = -1;
+        for(FrameAnalysis.Frame f : analysis)
+            if( f.brightness < 170 && (bright < 0 || f.brightness > analysis.get(bright).brightness) )
+                bright = f.index;
+        int mid = middleFrame();
+        return mid >= 0 && analysis.get(mid).brightness >= 25 || bright < 0 ? Math.max(0, mid) : bright;
+    }
+
+    private boolean comparisonMeasurable() {
+        return !analysis.isEmpty() && analysis.get(normalFrame()).brightness >= org.openbracket.core.FrameAnalysis.MEASURABLE;
+    }
+
+    private int middleFrame() {
         int groups = 0;
         for(FrameAnalysis.Frame f : analysis)
             groups = Math.max(groups, f.group+1);
@@ -499,7 +493,9 @@ public final class ReviewActivity extends Activity {
             cell.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 72)));
             float[] motion = NightLog.get(this, base);
             String text = exposureName(f.group, groups) + "\n" +
-                    String.format(Locale.GERMANY, getString(R.string.ob_frame_values), f.sharpness, f.shiftPercent) +
+                    (f.brightness < org.openbracket.core.FrameAnalysis.MEASURABLE ? getString(R.string.ob_frame_dark)
+                            : !f.measurable ? String.format(Locale.GERMANY, getString(R.string.ob_frame_values_noshift), f.sharpness)
+                            : String.format(Locale.GERMANY, getString(R.string.ob_frame_values), f.sharpness, f.shiftPercent)) +
                     (motion != null && motion.length == analysis.size() ? "\n" + (Float.isNaN(motion[i]) ? getString(R.string.ob_frame_motion_unknown) : String.format(Locale.GERMANY, getString(R.string.ob_frame_motion), motion[i])) : "");
             TextView label = Ui.text(this, text, 11, chosen[i] ? 0xFF17120A : Ui.TEXT);
             label.setPadding(pad, pad, pad, pad);
@@ -676,12 +672,35 @@ public final class ReviewActivity extends Activity {
                     // in bright light the camera JPEGs are better than our RAW development
                     NightLog.Entry light = NightLog.entry(app, base);
                     boolean useRaw = t.raw && (light == null || !light.bright());
-                    List<Uri> dngs = useRaw ? MediaRepo.siblings(app, picks, "dng") : null;
-                    if( t.raw && dngs == null )
+                    // RAW for every frame: all from RAW; RAW+JPEG: the frames with a DNG from RAW, the rest from JPEG
+                    List<Uri> found = useRaw ? MediaRepo.siblingsPartial(app, picks, "dng") : null;
+                    int rawCount = 0;
+                    if( found != null )
+                        for(Uri u : found)
+                            if( u != null )
+                                rawCount++;
+                    if( t.raw && useRaw && rawCount == 0 )
                         main.post(() -> Toast.makeText(this, R.string.ob_raw_missing, Toast.LENGTH_LONG).show());
-                    Merger.Result res = dngs != null ? Merger.rawFull(app, dngs, tracked(t, pickIndex)) : Merger.ownFull(app, picks, small, smallW, smallH, tracked(t, pickIndex));
+                    Merger.Result res = null;
+                    int fromRaw = 0;
+                    if( rawCount > 0 && rawCount == picks.size() ) {
+                        res = Merger.rawFull(app, found, tracked(t, pickIndex));
+                        fromRaw = rawCount;
+                    }
+                    else if( rawCount > 0 ) {
+                        try {
+                            res = Merger.mixedFull(app, picks, found, t);
+                            fromRaw = rawCount;
+                        }
+                        catch(IOException e) { // for example RAW and JPEG of different size: JPEG only
+                            res = null;
+                        }
+                    }
+                    if( res == null )
+                        res = Merger.ownFull(app, picks, small, smallW, smallH, tracked(t, pickIndex));
                     merged = res.bitmap;
-                    info[0] = describe(app, frameCount, res.evs, t, dngs != null);
+                    info[0] = describe(app, frameCount, res.evs, t, fromRaw > 0)
+                            + (fromRaw > 0 && fromRaw < frameCount ? " (" + fromRaw + "/" + frameCount + ")" : "");
                     if( res.unaligned > 0 || res.spots > 0 ) {
                         final String n = notes(res);
                         main.post(() -> Toast.makeText(this, n, Toast.LENGTH_LONG).show());

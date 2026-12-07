@@ -191,8 +191,8 @@ public final class AutoPick {
         int best = -1;
         for(int i=0;i<all.length;i++) {
             Score s = all[i];
-            // a night picture with visible shadows: mean brightness 60 to 95 of 255, at least 1 EV above the normal frame
-            double light = s.gainEv < 1 ? Math.max(0, s.gainEv)*0.5 : s.brightness < 60 ? s.brightness/60.0 : s.brightness <= 95 ? 1 : Math.max(0, 1 - (s.brightness-95)/40.0);
+            // a night picture like Night Sight: mean brightness 55 to 80 of 255, brighter than the normal frame
+            double light = s.gainEv < 0.5 ? Math.max(0, s.gainEv) : s.brightness < 55 ? s.brightness/55.0 : s.brightness <= 80 ? 1 : Math.max(0, 1 - (s.brightness-80)/35.0);
             double dark = Math.max(0, s.shadowDetail - 1.5*s.noise)/12.0;
             s.total = 2.0*light + Math.min(1.5, dark);
             if( best < 0 || s.total > all[best].total )

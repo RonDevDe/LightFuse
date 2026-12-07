@@ -98,6 +98,12 @@ final class MediaRepo {
 
     /** Files with the same name and another extension beside each frame, or null if one is missing. */
     static List<Uri> siblings(Context c, List<Uri> frames, String extension) {
+        List<Uri> r = siblingsPartial(c, frames, extension);
+        return r == null || r.contains(null) ? null : r;
+    }
+
+    /** As siblings, but a frame without such a file gets null; null only when nothing can be read. */
+    static List<Uri> siblingsPartial(Context c, List<Uri> frames, String extension) {
         List<Uri> r = new ArrayList<>();
         for(Uri u : frames) {
             String name = null, path = null;
@@ -122,11 +128,18 @@ final class MediaRepo {
             catch(RuntimeException e) {
                 return null;
             }
-            if( found == null )
-                return null;
             r.add(found);
         }
         return r;
+    }
+
+    /** Decoded as stored, without turning by EXIF, so it lies like the sensor and its DNG. */
+    static Bitmap decodeStored(Context c, Uri u, int sample) throws IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = Math.max(1, sample);
+        try( InputStream in = new BufferedInputStream(c.getContentResolver().openInputStream(u)) ) {
+            return BitmapFactory.decodeStream(in, null, o);
+        }
     }
 
     /**

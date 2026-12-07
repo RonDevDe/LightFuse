@@ -340,8 +340,12 @@ final class Merger {
         float[] prior = null;
         if( r.useTracking && r.tracked != null && r.tracked.length == small.size()*2 ) {
             prior = new float[r.tracked.length];
-            for(int i=0;i<prior.length;i++)
-                prior[i] = r.tracked[i]*w; // share of the width to pixels of the small copies
+            for(int i=0;i<prior.length;i+=2) {
+                // share of the width to pixels of the small copies; more than 3 % is no trustworthy measurement
+                boolean wild = Math.abs(r.tracked[i]) > 0.03f || Math.abs(r.tracked[i+1]) > 0.03f;
+                prior[i] = wild ? Float.NaN : r.tracked[i]*w;
+                prior[i+1] = wild ? Float.NaN : r.tracked[i+1]*w;
+            }
         }
         HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights, known, prior);
         if( r.removeSpots && p.frames > 1 ) {
@@ -445,6 +449,7 @@ final class Merger {
      */
     static Result rawFull(Context c, List<Uri> dngs, MergeRecipe r) throws IOException {
         List<int[]> small = new ArrayList<>();
+        List<byte[]> halves = new ArrayList<>();
         int[] size = new int[2];
         int width = 0, height = 0, rotation = 0;
         for(Uri u : dngs) {
@@ -456,7 +461,10 @@ final class Merger {
             }
             else if( d.width != width || d.height != height )
                 throw new IOException("different sizes");
-            small.add(d.small(RAW_SMALL, size, null));
+            // small copy for the plan and half size brightness for the fine alignment in one development
+            byte[] half = new byte[(d.width/2)*(d.height/2)];
+            small.add(d.small(RAW_SMALL, size, half));
+            halves.add(half);
         }
         final int sw = size[0], sh = size[1], w = width, h = height, turn = rotation;
         HdrMerge.Plan plan = plan(small, sw, sh, r, MediaRepo.exposures(c, dngs));
@@ -471,8 +479,8 @@ final class Merger {
                 int range = Math.max(3, (int)Math.ceil(hw/(double)sw)+2);
                 for(int frame : order(plan)) {
                     DngRaw d = dng(c, dngs.get(frame));
-                    byte[] half = new byte[hw*hh];
-                    d.small(RAW_SMALL, new int[2], half);
+                    byte[] half = halves.get(frame);
+                    halves.set(frame, null);
                     if( frame == plan.reference ) {
                         refHalf = half;
                         patches = FineAlign.choose(refHalf, hw, hh, range+2);
@@ -490,19 +498,10 @@ final class Merger {
                     final float share = acc.rowShare(current);
                     rows(pool, threads, h, (from, to) -> {
                         HdrMerge.Accumulator.Worker worker = acc.worker();
-                        DngRaw.Developer dev = d.developer(), dev2 = share > 0f ? d.developer() : null;
-                        float[] rgb = new float[w*3], level = new float[w];
-                        float[] rgb2 = share > 0f ? new float[w*3] : null, level2 = share > 0f ? new float[w] : null;
+                        RawRows raw = new RawRows(d.developer(), w, null);
                         for(int y=from;y<to;y++) {
-                            dev.row(acc.sourceRow(current, y), rgb, level);
-                            if( dev2 != null ) { // alignment finer than a pixel: part of the next row
-                                dev2.row(acc.sourceRow2(current, y), rgb2, level2);
-                                for(int i=0;i<rgb.length;i++)
-                                    rgb[i] += share*(rgb2[i]-rgb[i]);
-                                for(int i=0;i<w;i++)
-                                    level[i] += share*(level2[i]-level[i]);
-                            }
-                            worker.addLinear(current, rgb, level, y);
+                            raw.at(acc, current, y, share);
+                            worker.addLinear(current, raw.rgb, raw.level, y);
                         }
                     });
                 }
@@ -518,6 +517,180 @@ final class Merger {
             android.graphics.Matrix m = new android.graphics.Matrix();
             m.postRotate(turn);
             Bitmap turned = Bitmap.createBitmap(res.bitmap, 0, 0, w, h, m, true);
+            if( turned != res.bitmap )
+                res.bitmap.recycle();
+            res.bitmap = turned;
+        }
+        return res;
+    }
+
+    /**
+     * Developed RAW rows of one frame for a run of rows. Each source row is developed once: with an
+     * alignment finer than a pixel the second row of y is the first of the next y. Optional scale
+     * per colour brings the RAW to the brightness and colour of the JPEG frames.
+     */
+    private static final class RawRows {
+        private final DngRaw.Developer dev;
+        private final int w;
+        private final org.openbracket.core.RawMatch.Curve curve;
+        private final int[] key = {Integer.MIN_VALUE, Integer.MIN_VALUE};
+        private final float[][] rgbs, levels;
+        private int next;
+        final float[] rgb, level;
+
+        RawRows(DngRaw.Developer dev, int w, org.openbracket.core.RawMatch.Curve curve) {
+            this.dev = dev;
+            this.w = w;
+            this.curve = curve;
+            rgbs = new float[2][w*3];
+            levels = new float[2][w];
+            rgb = new float[w*3];
+            level = new float[w];
+        }
+
+        private int slot(int y) {
+            for(int k=0;k<2;k++)
+                if( key[k] == y ) {
+                    next = 1-k;
+                    return k;
+                }
+            int k = next;
+            dev.row(y, rgbs[k], levels[k]);
+            key[k] = y;
+            next = 1-k;
+            return k;
+        }
+
+        void at(HdrMerge.Accumulator acc, int frame, int y, float share) {
+            int a = slot(acc.sourceRow(frame, y));
+            float[] ra = rgbs[a], la = levels[a];
+            if( share > 0f ) {
+                int b = slot(acc.sourceRow2(frame, y));
+                float[] rb = rgbs[b], lb = levels[b];
+                for(int i=0;i<rgb.length;i++)
+                    rgb[i] = ra[i] + share*(rb[i]-ra[i]);
+                for(int i=0;i<w;i++)
+                    level[i] = la[i] + share*(lb[i]-la[i]);
+            }
+            else {
+                System.arraycopy(ra, 0, rgb, 0, rgb.length);
+                System.arraycopy(la, 0, level, 0, w);
+            }
+            if( curve != null )
+                curve.apply(rgb);
+        }
+    }
+
+    /**
+     * RAW+JPEG: every frame has a JPEG, some also a DNG (dngs holds null for the others). The plan
+     * and the fine alignment come from the JPEG frames; a frame with a DNG gives its pixels from
+     * the RAW, brought to the tone curve and colour of its own JPEG (RawMatch). All in sensor
+     * orientation, the result is turned at the end. Needs JPEG and DNG of the same size.
+     */
+    static Result mixedFull(Context c, List<Uri> jpegs, List<Uri> dngs, MergeRecipe r) throws IOException {
+        int n = jpegs.size();
+        int[] stored = MediaRepo.size(c, jpegs.get(0));
+        final int width = stored[0], height = stored[1];
+        final int turn = MediaRepo.exifRotation(c, jpegs.get(0));
+        // small copies as stored, the width of the RAW small copies
+        int sample = 1;
+        while( width/(sample*2) >= RAW_SMALL*2 )
+            sample *= 2;
+        int sw = RAW_SMALL, sh = Math.max(1, RAW_SMALL*(height/2)/(width/2));
+        List<int[]> small = new ArrayList<>();
+        for(Uri u : jpegs) {
+            Bitmap b = MediaRepo.decodeStored(c, u, sample);
+            if( b == null )
+                throw new IOException("cannot read frame");
+            Bitmap s = Bitmap.createScaledBitmap(b, sw, sh, true);
+            int[] px = new int[sw*sh];
+            s.getPixels(px, 0, sw, 0, 0, sw, sh);
+            if( s != b )
+                s.recycle();
+            b.recycle();
+            small.add(px);
+        }
+        MergeRecipe plain = r.copy();
+        plain.tracked = null; // measured in the viewfinder orientation, not as stored
+        HdrMerge.Plan plan = plan(small, sw, sh, plain, MediaRepo.exposures(c, jpegs));
+        // tone curve and colour of each RAW to its JPEG, from the small copies
+        org.openbracket.core.RawMatch.Curve[] scales = new org.openbracket.core.RawMatch.Curve[n];
+        for(int i=0;i<n;i++) {
+            if( dngs.get(i) == null )
+                continue;
+            DngRaw d = dng(c, dngs.get(i));
+            if( d.width != width || d.height != height )
+                throw new IOException("RAW and JPEG differ in size");
+            int[] size = new int[2];
+            int[] rawSmall = d.small(RAW_SMALL, size, null);
+            if( size[0] != sw || size[1] != sh )
+                throw new IOException("RAW and JPEG small copies differ");
+            scales[i] = org.openbracket.core.RawMatch.curve(small.get(i), rawSmall, plan.linear());
+        }
+        Result res = withStore(c, width, height, store -> {
+            int threads = threads();
+            ExecutorService pool = pool(threads);
+            try {
+                HdrMerge.Accumulator acc = new HdrMerge.Accumulator(plan, width, height, store);
+                byte[] refLuma = null;
+                FineAlign.Patches patches = null;
+                int range = searchRange(plan, width);
+                for(int frame : order(plan)) {
+                    final Bitmap b = MediaRepo.decodeStored(c, jpegs.get(frame), 1);
+                    if( b == null || b.getWidth() != width || b.getHeight() != height )
+                        throw new IOException("cannot read frame");
+                    if( frame == plan.reference ) {
+                        refLuma = luma(b);
+                        patches = FineAlign.choose(refLuma, width, height, range+2);
+                        plan.setFine(frame, 0, 0, true);
+                    }
+                    else {
+                        int[] f = FineAlign.refine(refLuma, luma(b), width, height, patches, FineAlign.exposureTable(plan.gain(frame)),
+                                plan.coarseX(frame, width), plan.coarseY(frame, height), range);
+                        plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
+                    }
+                    final int current = frame;
+                    final float share = acc.rowShare(current);
+                    final DngRaw d = scales[frame] != null ? dng(c, dngs.get(frame)) : null;
+                    if( d != null ) {
+                        b.recycle(); // only needed for the alignment
+                        final org.openbracket.core.RawMatch.Curve scale = scales[frame];
+                        rows(pool, threads, height, (from, to) -> {
+                            HdrMerge.Accumulator.Worker w = acc.worker();
+                            RawRows raw = new RawRows(d.developer(), width, scale);
+                            for(int y=from;y<to;y++) {
+                                raw.at(acc, current, y, share);
+                                w.addLinear(current, raw.rgb, raw.level, y);
+                            }
+                        });
+                    }
+                    else {
+                        rows(pool, threads, height, (from, to) -> {
+                            HdrMerge.Accumulator.Worker w = acc.worker();
+                            int[] row = new int[width], row2 = share > 0f ? new int[width] : null;
+                            for(int y=from;y<to;y++) {
+                                b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
+                                if( row2 != null ) {
+                                    b.getPixels(row2, 0, width, 0, acc.sourceRow2(current, y), width, 1);
+                                    for(int x=0;x<width;x++)
+                                        row[x] = HdrMerge.lerp(row[x], row2[x], share);
+                                }
+                                w.add(current, row, y);
+                            }
+                        });
+                        b.recycle();
+                    }
+                }
+                return finish(pool, threads, acc, plan, width, height, r, small, sw, sh);
+            }
+            finally {
+                pool.shutdown();
+            }
+        });
+        if( turn != 0 ) {
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(turn);
+            Bitmap turned = Bitmap.createBitmap(res.bitmap, 0, 0, width, height, m, true);
             if( turned != res.bitmap )
                 res.bitmap.recycle();
             res.bitmap = turned;

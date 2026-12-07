@@ -37,13 +37,30 @@ final class Session {
             return;
         boolean night = org.openbracket.core.FileNamer.isNight(s.getString(BASE, null));
         boolean keep = night ? ObPrefs.nightKeep(c) : ObPrefs.keepOriginals(c);
-        if( OriginalsPolicy.deleteOriginals(keep, s.getBoolean(SAVED, false)) ) {
+        boolean saved = s.getBoolean(SAVED, false);
+        boolean all = OriginalsPolicy.deleteOriginals(keep, saved);
+        // RAW files go once the picture is saved, unless they are to stay; the JPEG frames follow their own switch
+        boolean raws = all || (saved && !ObPrefs.keepRaw(c));
+        if( raws ) {
             for(String f : files.split("\n")) {
-                if( !f.isEmpty() )
-                    CaptureStore.delete(c, Uri.parse(f));
+                if( f.isEmpty() )
+                    continue;
+                Uri u = Uri.parse(f);
+                if( all || isRaw(c, u) )
+                    CaptureStore.delete(c, u);
             }
         }
         s.edit().remove(BASE).remove(FILES).remove(SAVED).apply();
+    }
+
+    private static boolean isRaw(Context c, Uri u) {
+        try {
+            String type = c.getContentResolver().getType(u);
+            return type != null && type.contains("dng");
+        }
+        catch(RuntimeException e) {
+            return false;
+        }
     }
 
     static List<Uri> files(Context c) {

@@ -309,7 +309,7 @@
     <string name="ob_night_stages">Belichtungsstufen</string>
     <string name="ob_night_per_stage">Bilder pro Stufe</string>
     <string name="ob_night_raw">RAW bei Nachtserien</string>
-    <string name="ob_night_raw_hint">Speichert pro Bild ein DNG; bessere Schatten, mehr Speicher. Bis 21 Bilder.</string>
+    <string name="ob_night_raw_hint">RAW+JPEG: JPEG für jedes Bild, RAW für 3 Bilder unterschiedlicher Helligkeit. Nur RAW: jedes Bild als RAW, höchstens 5 Bilder (eins pro Stufe).</string>
     <string name="ob_night_auto">Automatische Wahl</string>
     <string name="ob_night_auto_hint">Vergleicht die Ergebnisse mit dem Normalbild und wählt Bilder und Tonverfahren</string>
     <string name="ob_frame_motion">Bewegung %.1f px</string>
@@ -335,4 +335,15 @@
     <string name="ob_compare_none_folder">Keine Bilder in diesem Ordner</string>
     <string name="ob_q_text">Helligkeit %1$d von 255 · Kontrast %2$.0f (RMS %3$.0f) · Tonumfang %4$.0f von 255\nAbgeschnitten: Schatten %5$.1f %%, Lichter %6$.1f %%\nRänder gegenüber Mitte: %7$d %% · Körnung in flachen Flächen %8$.1f</string>
     <string name="ob_night_bright">Hell genug für normales HDR: Die Nachtserie wird aus den JPEGs zusammengeführt, nicht aus RAW</string>
+    <string name="ob_auto_result2">Automatik: %1$s · %2$d Bilder · %3$s EV heller als das Vergleichsbild · %4$s</string>
+    <string name="ob_auto_all">alle Bilder verwendet</string>
+    <string name="ob_auto_left_out">ausgelassen: %1$d rote Abweichung, %2$d unscharf, %3$d bewegt</string>
+    <string name="ob_raw_mix">RAW+JPEG (3 RAW)</string>
+    <string name="ob_raw_jpeg">Nur JPEG</string>
+    <string name="ob_raw_only">Nur RAW (max. 5)</string>
+    <string name="ob_keep_raw">RAW-Dateien behalten</string>
+    <string name="ob_keep_raw_hint">Aus: Die DNG-Dateien werden gelöscht, sobald das Bild gespeichert ist</string>
+    <string name="ob_not_measurable">nicht messbar</string>
+    <string name="ob_frame_dark">zu dunkel: nicht messbar</string>
+    <string name="ob_frame_values_noshift" formatted="false">Schärfe %.0f %%, Versatz nicht messbar</string>
 </resources>

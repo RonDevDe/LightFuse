@@ -70,7 +70,7 @@ final class ObCameraInterface extends BasicApplicationInterface {
     @Override public boolean getExpoBracketingDoublePref() { return isHdr() && ObPrefs.doubleShot(activity); }
     @Override public RawPref getRawPref() {
         if( isNight() ) // RAW per frame, held until the series ends, so at most NIGHT_RAW_MAX frames
-            return ObPrefs.nightRaw(activity) && ObPrefs.nightFrames(activity) <= ObPrefs.NIGHT_RAW_MAX ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY;
+            return ObPrefs.nightRaw(activity) ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY; // mix: 3 RAW, raw: at most 5
         return ObPrefs.raw(activity) && !isVideoPref() ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY;
     }
     @Override public int getMaxRawImages() { return isNight() ? Math.max(14, Math.min(ObPrefs.NIGHT_RAW_MAX, ObPrefs.nightFrames(activity))) : 14; }

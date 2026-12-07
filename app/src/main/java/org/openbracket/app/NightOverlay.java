@@ -69,10 +69,19 @@ final class NightOverlay extends View {
         for(int i=0;i+1<ref.length && i+1<now.length;i+=2) {
             int lv = i/2 < levels.length ? levels[i/2] : 0;
             ring.setColor(LEVEL[Math.max(0, Math.min(3, lv))]);
+            // the ring stays on the stored spot; the arrow shows where that spot is now
             float dx = (now[i]-ref[i])*ENLARGE, dy = (now[i+1]-ref[i+1])*ENLARGE;
             canvas.drawCircle(ref[i], ref[i+1], r, shadow);
-            canvas.drawCircle(ref[i]+dx, ref[i+1]+dy, r, ring);
-            canvas.drawLine(ref[i], ref[i+1], ref[i]+dx, ref[i+1]+dy, ring);
+            canvas.drawCircle(ref[i], ref[i+1], r*0.8f, ring);
+            float len = (float)Math.hypot(dx, dy);
+            if( len > Ui.dp(c, 3) ) {
+                float ex = ref[i]+dx, ey = ref[i+1]+dy, ux = dx/len, uy = dy/len, head = Ui.dp(c, 7);
+                canvas.drawLine(ref[i], ref[i+1], ex, ey, ring);
+                canvas.drawLine(ex, ey, ex - head*(ux*0.87f - uy*0.5f), ey - head*(uy*0.87f + ux*0.5f), ring);
+                canvas.drawLine(ex, ey, ex - head*(ux*0.87f + uy*0.5f), ey - head*(uy*0.87f - ux*0.5f), ring);
+            }
+            else
+                canvas.drawCircle(ref[i], ref[i+1], Ui.dp(c, 2), ring);
         }
         float cx = getWidth()/2f, cy = getHeight()*0.45f;
         if( active ) {

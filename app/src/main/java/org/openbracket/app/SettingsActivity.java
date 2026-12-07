@@ -63,7 +63,8 @@ public final class SettingsActivity extends Activity {
         Ui.section(this, body, getString(R.string.ob_section_night));
         intRow("ob_night_stages", R.string.ob_night_stages, ObPrefs.nightStages(this), new int[]{3, 5, 7}, "%d");
         intRow("ob_night_per_stage", R.string.ob_night_per_stage, ObPrefs.nightPerStage(this), new int[]{1, 2, 3, 4, 5}, "%d");
-        flagRow("ob_night_raw", true, R.string.ob_night_raw, R.string.ob_night_raw_hint);
+        rawModeRow();
+        flagRow("ob_keep_raw", false, R.string.ob_keep_raw, R.string.ob_keep_raw_hint);
         flagRow("ob_night_auto", true, R.string.ob_night_auto, R.string.ob_night_auto_hint);
         intRow("ob_night_hand", R.string.ob_night_hand, ObPrefs.nightHandMs(this), new int[]{125, 250, 500}, "%d ms");
         intRow("ob_night_still", R.string.ob_night_still, ObPrefs.nightStillMs(this), new int[]{500, 1000, 2000, 4000}, "%d ms");
@@ -156,6 +157,19 @@ public final class SettingsActivity extends Activity {
             ObPrefs.sp(this).edit().putString(ObPrefs.FOLDER, e.getText().toString()).apply();
             build();
         }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    /** RAW of night series: RAW+JPEG (3 RAW), JPEG only or RAW only (at most 5 frames). */
+    private void rawModeRow() {
+        final String[] modes = {org.openbracket.core.RawPlan.MIX, org.openbracket.core.RawPlan.JPEG, org.openbracket.core.RawPlan.RAW};
+        final String[] names = {getString(R.string.ob_raw_mix), getString(R.string.ob_raw_jpeg), getString(R.string.ob_raw_only)};
+        String now = ObPrefs.nightRawMode(this);
+        int at = java.util.Arrays.asList(modes).indexOf(now);
+        Ui.valueRow(this, body, getString(R.string.ob_night_raw), names[Math.max(0, at)], v ->
+            new AlertDialog.Builder(this).setTitle(R.string.ob_night_raw).setMessage(R.string.ob_night_raw_hint).setItems(names, (d, w) -> {
+                ObPrefs.setNightRawMode(this, modes[w]);
+                build();
+            }).show());
     }
 
     private void intRow(String key, int label, int value, int[] choices, String format) {

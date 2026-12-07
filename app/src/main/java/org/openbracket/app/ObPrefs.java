@@ -88,9 +88,24 @@ public final class ObPrefs {
     /** Exposure steps and frames per step of a night series, 5 by 3 unless changed. */
     static int nightStages(Context c) { return sp(c).getInt("ob_night_stages", 5); }
     static int nightPerStage(Context c) { return sp(c).getInt("ob_night_per_stage", 3); }
-    static int nightFrames(Context c) { return nightStages(c)*nightPerStage(c); }
+    static int nightFrames(Context c) { int[] s = nightShape(c); return s[0]*s[1]; }
     /** RAW for night series: on unless switched off; up to NIGHT_RAW_MAX frames. */
-    static boolean nightRaw(Context c) { return flag(c, "ob_night_raw", true); }
+    static boolean nightRaw(Context c) { return !org.openbracket.core.RawPlan.JPEG.equals(nightRawMode(c)); }
+    /**
+     * RAW of a night series: mix (JPEG for all, RAW for 3 steps), jpeg or raw (at most 5 frames).
+     * Who had switched the old RAW switch off gets JPEG only.
+     */
+    static String nightRawMode(Context c) {
+        SharedPreferences s = sp(c);
+        if( s.contains("ob_raw_mode") )
+            return org.openbracket.core.RawPlan.normalise(s.getString("ob_raw_mode", null));
+        return s.getBoolean("ob_night_raw", true) ? org.openbracket.core.RawPlan.MIX : org.openbracket.core.RawPlan.JPEG;
+    }
+    static void setNightRawMode(Context c, String mode) { sp(c).edit().putString("ob_raw_mode", org.openbracket.core.RawPlan.normalise(mode)).apply(); }
+    /** RAW files stay after saving; off: they go once the picture is saved, even when the JPEG frames stay. */
+    static boolean keepRaw(Context c) { return flag(c, "ob_keep_raw", false); }
+    /** Steps and frames per step of a night series as taken, after the RAW limit. */
+    static int[] nightShape(Context c) { return org.openbracket.core.RawPlan.nightShape(nightStages(c), nightPerStage(c), nightRawMode(c)); }
     static final int NIGHT_RAW_MAX = 21;
     /** Longest single exposure in milliseconds, handheld and when the phone lies still. */
     static int nightHandMs(Context c) { return sp(c).getInt("ob_night_hand", 250); }

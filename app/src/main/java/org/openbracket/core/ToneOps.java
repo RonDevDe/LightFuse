@@ -67,10 +67,11 @@ public final class ToneOps {
             m = (float)(0.3+0.7*Math.pow(key, 1.4));
             // In very dark scenes the limits open up, otherwise Filmic and Night stay almost black
             // when a few lamps are the brightest part. 0 for normal scenes, 1 below 1/250 average.
-            float dark = Math.max(0f, Math.min(1f, (float)((Math.log10(0.02)-Math.log10(average))/0.7)));
+            dark = Math.max(0f, Math.min(1f, (float)((Math.log10(0.02)-Math.log10(average))/0.7)));
             // lights stay below white by day; at night they may clip, as in any night photo
             exposure = Math.max(0.25f, Math.min(Math.min(6f + 34f*dark, 0.28f/average), 3f*(1f + 200f*dark*dark)/max));
-            nightExposure = Math.max(0.5f, Math.min(30f + 90f*dark, 0.13f/average));
+            // night stays night: the middle tones a little above the scene, not daylight (0.5.3)
+            nightExposure = Math.max(0.5f, Math.min(20f + 20f*dark, 0.06f/average));
             logMin = (float)Math.log10(min);
             logRange = Math.max(0.1f, (float)Math.log10(max)-logMin);
             if( local(op) ) {
@@ -91,6 +92,8 @@ public final class ToneOps {
          * (display value), within 0.8 to 3 times (0.5.2).
          */
         float localGain = 1f;
+        /** 0 for normal scenes, 1 for very dark ones. */
+        float dark;
 
         private void calibrate(float[] small, int w, int h) {
             for(int round=0;round<2;round++) {
@@ -104,7 +107,9 @@ public final class ToneOps {
                 }
                 Arrays.sort(luma);
                 float median = Math.max(0.02f, luma[luma.length/2]);
-                localGain = Math.max(0.8f, Math.min(3f, localGain*(float)Math.pow(0.45f/median, 2.2)));
+                // daylight to about 0.45, very dark scenes only to about 0.2 like Night Sight (0.5.3)
+                float target = 0.45f - 0.25f*dark;
+                localGain = Math.max(0.6f, Math.min(dark > 0.3f ? 1.5f : 3f, localGain*(float)Math.pow(target/median, 2.2)));
             }
         }
 
@@ -131,6 +136,7 @@ public final class ToneOps {
         }
 
         private float reinhard(float v) {
+            v *= 1f - 0.8f*s.dark; // in very dark scenes Natural also keeps the night (0.5.3)
             return scale*v/(v+(float)Math.pow(s.average, s.m));
         }
 
@@ -208,6 +214,13 @@ public final class ToneOps {
                         float v = Math.max(0f, Math.min(1f, (out[x*3+c]-black)/(1f-black)));
                         out[x*3+c] = v + mix*(v*v*(3f-2f*v)-v); // S-curve
                     }
+                }
+                if( s.dark > 0f ) {
+                    // dark shadows lose colour, as the eye at night: no violet or blue noise there
+                    float shown = LR*out[x*3] + LG*out[x*3+1] + LB*out[x*3+2];
+                    float keep = 1f - 0.7f*s.dark*Math.max(0f, 1f - shown/0.3f);
+                    for(int c=0;c<3;c++)
+                        out[x*3+c] = shown + keep*(out[x*3+c]-shown);
                 }
                 if( local(s.op) && s.amount < 1f ) {
                     // below full strength the method is mixed with Natural
