@@ -1,14 +1,16 @@
-# Installation und Test LightFuse HDR Camera 0.5.0
+# Installation und Test LightFuse HDR Camera 0.5.1
 
-Stand: 7. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
+Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-0.5.0 installiert sich als Update über 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 7).
+0.5.1 installiert sich als Update über 0.5.0 und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 8).
+
+**Neu in 0.5.1:** Absturz beim Öffnen des Nachtmodus behoben (Punkte wurden ersetzt, während noch mit den alten gerechnet wurde). Die Kreise zeigen jetzt die gemeinsame Bewegung aller verlässlichen Punkte, geglättet über mehrere Analysen; ein einzelner Punkt, der anders läuft, wird grau und ersetzt. Ist das Handy laut Lagesensor ruhig, gilt ein einzelner zweifelhafter Punkt nicht als Wackeln. Die Vergrößerung der Bewegung ist kleiner (2× statt 3×).
 
 ## Bauen
 
 ```bash
-unzip LightFuse-0.5.0-source.zip
-cd lightfuse-0.5.0
+unzip LightFuse-0.5.1-source.zip
+cd lightfuse-0.5.1
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -20,7 +22,7 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.5.0.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.1.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
 
 ### Bauen, prüfen und abliefern in einem Lauf
 
@@ -29,7 +31,7 @@ Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version au
 ```bash
 ./scripts/android/build-and-deliver.sh
 # Ziel und Telegram nach Bedarf:
-LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-0 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-1 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
 ```
 
 Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.
@@ -68,7 +70,8 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 | 4 | Zahnrad, Tonverfahren Detail, Schatten oder Klar | Schieber „Stärke Tonverfahren“ mit 70 %; bei 0 % wie Natürlich |
 | 5 | Zahnrad | Schalter „Rauschminderung im Dunkeln“, standardmäßig an |
 | 6 | Fertiges HDR-Bild, Bilddetails am PC (z. B. `exiftool -ImageDescription`) | „LightFuse 0.5.0 HDR · n Bilder · Stufen … EV · Ton …“ |
-| 7 | Nacht, Sucher | Bis zu 5 Punkte auf Lampen, Lichtpunkten oder Ecken, sie bleiben stehen und springen nicht; Analyse etwas langsamer |
+| 7 | Nacht, Sucher, Handy aufgelegt | Bis zu 5 Punkte auf Lampen, Lichtpunkten oder Ecken; sie bleiben ruhig und grün, kein Absturz |
+| 7a | Nacht, Handy langsam schwenken | Alle Punkte bewegen sich gemeinsam in dieselbe Richtung; ein abweichender Punkt wird grau und nach kurzer Zeit ersetzt |
 | 8 | Nacht, Auslöser | Phase 1 etwa 3,6 s: „Ruhig halten · Belichtungen prüfen“, der Sucher wird dunkel, hell, normal; Kreis mit Punkt in der Mitte |
 | 9 | Nacht, Phase 2 | Sucher läuft weiter und wechselt die Helligkeit je Stufe; Zeitleiste „Bild 4 von 15 · −1 EV“ |
 | 10 | Phase 2, Handy bewegen | Punkte und Punkt im Kreis werden gelb oder rot, die Aufnahme wartet; nach höchstens 4 s je Bild geht es trotzdem weiter |
@@ -92,7 +95,7 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 
 ## Grenzen dieser Version
 
-- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 51 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
+- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 52 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
 - Nacht: Die Freigabe pro Bild nutzt die langsame Serienaufnahme der Kamera. Während einer langen Belichtung steht der Sucher für diese Zeit still. Der Vergleich der Punkte über verschiedene Belichtungen ist auf echten Geräten noch nicht erprobt; ohne erkennbare Punkte gilt der Lagesensor.
 - Die Automatik bewertet auf kleinen Vorschauen. Sie wählt aus den vorhandenen Bildern und Tonverfahren, sie erfindet nichts dazu. Ihre Gewichtung ist ein erster Stand und braucht deine Vergleichsbilder.
 - RAW bei Nachtserien bis 21 Bilder. Die DNG bleiben bis zum Ende der Serie im Speicher.

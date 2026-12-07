@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 7. November 2026, Version 0.5.0
+Stand: 8. November 2026, Version 0.5.1
 
 ## Von dir entschieden
 
@@ -97,6 +97,8 @@ Stand: 7. November 2026, Version 0.5.0
 | 70 | Phase 1 = 3 × 1,2 s Sucher dunkel, hell, normal; Phase 2 nimmt jedes Bild, sobald Punkte grün und 0,3 s ruhig sind, höchstens 4 s Wartezeit pro Bild | Dein Ablauf; die Wartegrenze verhindert ein Hängenbleiben |
 | 71 | Ampel: grün unter 0,75, gelb unter 2, rot ab 2 Pixel im 192 Pixel breiten Sucherbild; rote Bilder wählt die Prüfung ab | Etwa 0,4 % und 1 % der Bildbreite |
 | 72 | RAW bei Nachtserien bis 21 Bilder | Die DNG bleiben bis zum Serienende im Speicher |
+| 74 | Nachtpunkte zeigen die gemeinsame Bewegung (Median, dann Mittel der Punkte innerhalb 1,5 Pixel davon), geglättet; abweichende Punkte grau und ersetzt; ruhiger Lagesensor überstimmt einen einzelnen zweifelhaften Punkt | Echte Verwacklung bewegt alle Punkte gleich; einzelne springende Punkte waren Rauschen (0.5.1) |
+| 75 | Verfolgung mit 13×13-Feldern auf gleich aufgehelltem Bild, Mindestkontrast höher | Weniger Treffer im Rauschen (0.5.1) |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2

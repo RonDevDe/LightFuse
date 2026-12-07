@@ -705,4 +705,29 @@ public class CoreTest {
             }
         assertTrue(FrameAnalysis.edgeSharpness(sharp, w, h) > FrameAnalysis.edgeSharpness(blurred, w, h));
     }
+
+    @Test public void stillDarkSceneShowsNoMovement() {
+        // dark noisy preview with a few lamps, two frames of the same still scene
+        int w = 192, h = 144;
+        java.util.Random rnd = new java.util.Random(9);
+        int[] a = new int[w*h], b = new int[w*h];
+        int[][] lamps = {{30, 40}, {90, 60}, {150, 30}, {60, 110}, {140, 100}};
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                double v = 3;
+                for(int[] l : lamps)
+                    v += 120*Math.exp(-((x-l[0])*(x-l[0])+(y-l[1])*(y-l[1]))/6.0);
+                a[y*w+x] = (int)Math.min(255, Math.max(0, v + rnd.nextGaussian()*2));
+                b[y*w+x] = (int)Math.min(255, Math.max(0, v + rnd.nextGaussian()*2));
+            }
+        float g = NightTracker.stretchGain(a);
+        int[] pts = NightTracker.pickStable(a, w, h, new int[0], NightTracker.MAX_POINTS);
+        assertTrue(pts.length >= 6);
+        float[] cost = new float[pts.length/2];
+        int[] off = NightTracker.trackNormalized(NightTracker.stretch(a, g), NightTracker.stretch(b, g), w, h, pts, 6, cost);
+        boolean[] out = new boolean[cost.length];
+        float[] c = NightTracker.commonShift(off, cost, out);
+        assertTrue(c[2] >= 2);
+        assertTrue(Math.hypot(c[0], c[1]) < 0.75);
+    }
 }

@@ -15,6 +15,8 @@ public final class NightTracker {
 
     public static final int MAX_POINTS = 5;
     private static final int HALF = 4, MIN_CONTRAST = 18;
+    /** Patch of 13 by 13 for the normalized tracking: larger patches follow noise less. */
+    private static final int TRACK_HALF = 6;
 
     /** Points as x, y pairs in pixels of the given luma image. Empty when it is too dark. */
     public static int[] pick(int[] luma, int w, int h) {
@@ -130,6 +132,69 @@ public final class NightTracker {
      * Stretches a dark preview so its brightest parts reach about 200: in the dark the faint
      * contours then count as much as in daylight. At most 8 times.
      */
+    public static float stretchGain(int[] luma) {
+        int[] hist = new int[256];
+        for(int v : luma)
+            hist[Math.max(0, Math.min(255, v))]++;
+        int want = (int)(luma.length*0.99), sum = 0, p99 = 255;
+        for(int i=0;i<256;i++) {
+            sum += hist[i];
+            if( sum >= want ) {
+                p99 = i;
+                break;
+            }
+        }
+        return Math.max(1f, Math.min(8f, 200f/Math.max(1, p99)));
+    }
+
+    /** Applies one gain, so reference and current picture are stretched alike. */
+    public static int[] stretch(int[] luma, float gain) {
+        if( gain <= 1.05f )
+            return luma;
+        int[] r = new int[luma.length];
+        for(int i=0;i<r.length;i++)
+            r[i] = Math.min(255, Math.round(luma[i]*gain));
+        return r;
+    }
+
+    /**
+     * Movement of the whole picture from the points: the median shift of the points found. All
+     * points of a still scene move together when the phone moves; a point whose shift differs
+     * from the median by more than 1.5 pixels follows noise or a moving object and is marked
+     * in outlier. Returns {dx, dy, number of points used}.
+     */
+    public static float[] commonShift(int[] offsets, float[] cost, boolean[] outlier) {
+        int n = cost.length;
+        List<Integer> ok = new ArrayList<>();
+        for(int i=0;i<n;i++)
+            if( cost[i] <= 0.6f )
+                ok.add(i);
+        if( ok.isEmpty() ) {
+            Arrays.fill(outlier, true);
+            return new float[]{0, 0, 0};
+        }
+        float[] xs = new float[ok.size()], ys = new float[ok.size()];
+        for(int k=0;k<xs.length;k++) {
+            xs[k] = offsets[ok.get(k)*2];
+            ys[k] = offsets[ok.get(k)*2+1];
+        }
+        Arrays.sort(xs);
+        Arrays.sort(ys);
+        float mx = xs[xs.length/2], my = ys[ys.length/2];
+        float sx = 0, sy = 0;
+        int used = 0;
+        for(int i=0;i<n;i++) {
+            boolean bad = cost[i] > 0.6f || Math.hypot(offsets[i*2]-mx, offsets[i*2+1]-my) > 1.5;
+            outlier[i] = bad;
+            if( !bad ) {
+                sx += offsets[i*2];
+                sy += offsets[i*2+1];
+                used++;
+            }
+        }
+        return used == 0 ? new float[]{mx, my, 0} : new float[]{sx/used, sy/used, used};
+    }
+
     public static int[] stretch(int[] luma) {
         int[] hist = new int[256];
         for(int v : luma)
@@ -233,7 +298,7 @@ public final class NightTracker {
      */
     public static int[] trackNormalized(int[] ref, int[] cur, int w, int h, int[] points, int range, float[] cost) {
         int[] r = new int[points.length];
-        int n = (2*HALF+1)*(2*HALF+1);
+        int n = (2*TRACK_HALF+1)*(2*TRACK_HALF+1);
         float[] a = new float[n], b = new float[n];
         for(int p=0;p<points.length;p+=2) {
             int px = points[p], py = points[p+1];
@@ -266,20 +331,20 @@ public final class NightTracker {
 
     /** Normalized patch around x, y; false outside the image or for a flat patch. */
     private static boolean patch(int[] l, int w, int h, int x, int y, float[] out) {
-        if( x-HALF < 0 || y-HALF < 0 || x+HALF >= w || y+HALF >= h )
+        if( x-TRACK_HALF < 0 || y-TRACK_HALF < 0 || x+TRACK_HALF >= w || y+TRACK_HALF >= h )
             return false;
         int k = 0;
         double sum = 0, sum2 = 0;
-        for(int j=-HALF;j<=HALF;j++)
-            for(int i=-HALF;i<=HALF;i++) {
+        for(int j=-TRACK_HALF;j<=TRACK_HALF;j++)
+            for(int i=-TRACK_HALF;i<=TRACK_HALF;i++) {
                 float v = l[(y+j)*w+x+i];
                 out[k++] = v;
                 sum += v;
                 sum2 += v*v;
             }
         double mean = sum/k, sd = Math.sqrt(Math.max(0, sum2/k - mean*mean));
-        if( sd < 2.0 )
-            return false;
+        if( sd < 4.0 )
+            return false; // too flat: in the dark such a patch matches noise
         for(int i=0;i<k;i++)
             out[i] = (float)((out[i]-mean)/sd);
         return true;
@@ -291,7 +356,7 @@ public final class NightTracker {
      */
     public static int[] survivors(List<int[]> lumas, int w, int h, int[] points) {
         List<Integer> keep = new ArrayList<>();
-        float[] tmp = new float[(2*HALF+1)*(2*HALF+1)];
+        float[] tmp = new float[(2*TRACK_HALF+1)*(2*TRACK_HALF+1)];
         for(int p=0;p+1<points.length;p+=2) {
             boolean ok = true;
             for(int[] l : lumas) {

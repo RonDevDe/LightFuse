@@ -79,6 +79,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     private static final int NIGHT_W = 192;
     private static final int PHASE_IDLE = 0, PHASE_CHECK = 1, PHASE_SHOOT = 2;
     private int[] nightRef, nightPoints = new int[0];
+    private float nightGain = 1f, smoothX, smoothY;
     private int nightH;
     private long steadySince = -1, stillSince = -1, nightPressed = -1, lastPick;
     private volatile float gyro;
@@ -150,87 +151,58 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         lastLuma = px;
         long now = SystemClock.uptimeMillis();
         if( nightRef == null || nightH != h ) {
-            nightRef = px;
+            setReference(px);
             nightH = h;
             nightPoints = NightTracker.pickStable(px, NIGHT_W, h, new int[0], NightTracker.MAX_POINTS);
             lastPick = now;
         }
         int n = nightPoints.length/2;
         float[] cost = new float[n];
-        int[] offsets = n == 0 ? new int[0] : NightTracker.trackNormalized(nightRef, px, NIGHT_W, h, nightPoints, phase == PHASE_IDLE ? 6 : 10, cost);
-        int[] levels = new int[n];
-        List<Integer> found = new ArrayList<>();
-        for(int i=0;i<n;i++) {
-            double d = Math.hypot(offsets[i*2], offsets[i*2+1]);
-            levels[i] = cost[i] > 0.6f ? 3 : NightTracker.level(d); // 3: lost
-            if( levels[i] < 3 )
-                found.add(i);
+        // reference and current picture stretched with the same gain, so dark contours count
+        int[] refS = NightTracker.stretch(nightRef, nightGain), curS = NightTracker.stretch(px, nightGain);
+        int[] offsets = n == 0 ? new int[0] : NightTracker.trackNormalized(refS, curS, NIGHT_W, h, nightPoints, phase == PHASE_IDLE ? 6 : 10, cost);
+        boolean[] outlier = new boolean[n];
+        float[] common = NightTracker.commonShift(offsets, cost, outlier);
+        double raw;
+        if( common[2] >= 1 ) {
+            // smoothed over a few analyses: a single noisy frame no longer makes the circles jump
+            smoothX = 0.55f*smoothX + 0.45f*common[0];
+            smoothY = 0.55f*smoothY + 0.45f*common[1];
+            raw = Math.hypot(common[0], common[1]);
         }
-        double moved;
-        if( !found.isEmpty() ) {
-            int[] good = new int[found.size()*2];
-            for(int k=0;k<found.size();k++) {
-                good[k*2] = offsets[found.get(k)*2];
-                good[k*2+1] = offsets[found.get(k)*2+1];
-            }
-            moved = NightTracker.movement(good);
+        else {
+            smoothX *= 0.5f;
+            smoothY *= 0.5f;
+            raw = gyro > 0.03f ? 3 : gyro > 0.012f ? 1.2 : gyro > 0.006f ? 0.5 : 0;
         }
-        else
-            moved = gyro > 0.03f ? 3 : gyro > 0.012f ? 1.2 : gyro > 0.006f ? 0.5 : 0;
+        // the gyroscope confirms: a calm phone with a single doubtful point is not shaking
+        double moved = common[2] >= 1 ? Math.hypot(smoothX, smoothY) : raw;
+        if( common[2] < 2 && gyro < 0.004f )
+            moved = Math.min(moved, 0.5);
         lastMoved = moved;
-        if( phase == PHASE_IDLE ) {
-            // points follow the phone; lost ones are replaced, at most every 600 ms
-            if( moved >= 2.0 || found.size() < n ) {
-                List<Integer> keep = new ArrayList<>();
-                for(int i : found) {
-                    keep.add(nightPoints[i*2]+offsets[i*2]);
-                    keep.add(nightPoints[i*2+1]+offsets[i*2+1]);
-                }
-                int[] k = new int[keep.size()];
-                for(int i=0;i<k.length;i++)
-                    k[i] = keep.get(i);
-                nightRef = px;
-                nightPoints = now-lastPick > 600 ? NightTracker.pickStable(px, NIGHT_W, h, k, NightTracker.MAX_POINTS) : k;
-                if( now-lastPick > 600 )
-                    lastPick = now;
-                offsets = new int[nightPoints.length];
-                levels = new int[nightPoints.length/2];
-            }
-            else if( found.size() < NightTracker.MAX_POINTS && now-lastPick > 2000 ) {
-                nightPoints = NightTracker.pickStable(nightRef, NIGHT_W, h, nightPoints, NightTracker.MAX_POINTS);
-                offsets = java.util.Arrays.copyOf(offsets, nightPoints.length);
-                levels = java.util.Arrays.copyOf(levels, nightPoints.length/2);
-                lastPick = now;
-            }
-        }
         boolean steadyNow = moved < 0.75, stillNow = moved < 0.3 && gyro < 0.006f;
         steadySince = steadyNow ? (steadySince < 0 ? now : steadySince) : -1;
         stillSince = stillNow ? (stillSince < 0 ? now : stillSince) : -1;
         nightSteady = steadySince >= 0 && now-steadySince > 300;
         nightStill = stillSince >= 0 && now-stillSince > 1500;
 
+        int globalLevel = NightTracker.level(moved);
+        int[] levels = new int[n];
         float scale = v.getWidth()/(float)NIGHT_W;
         int[] loc = new int[2], over = new int[2];
         v.getLocationOnScreen(loc);
         night.getLocationOnScreen(over);
         float ox = loc[0]-over[0], oy = loc[1]-over[1];
         float[] ref = new float[nightPoints.length], cur = new float[nightPoints.length];
-        for(int i=0;i+1<nightPoints.length;i+=2) {
-            ref[i] = ox+nightPoints[i]*scale;
-            ref[i+1] = oy+nightPoints[i+1]*scale;
-            cur[i] = ref[i]+(i < offsets.length ? offsets[i] : 0)*scale;
-            cur[i+1] = ref[i+1]+(i+1 < offsets.length ? offsets[i+1] : 0)*scale;
+        for(int i=0;i<n;i++) {
+            levels[i] = outlier[i] ? 3 : globalLevel;
+            ref[i*2] = ox+nightPoints[i*2]*scale;
+            ref[i*2+1] = oy+nightPoints[i*2+1]*scale;
+            // all reliable points show the common movement, so they move together like the phone
+            cur[i*2] = ref[i*2] + (outlier[i] ? 0 : smoothX*scale);
+            cur[i*2+1] = ref[i*2+1] + (outlier[i] ? 0 : smoothY*scale);
         }
-        // centre indicator: mean offset of the points found
-        float dotX = 0, dotY = 0;
-        if( !found.isEmpty() ) {
-            for(int i : found) {
-                dotX += offsets[i*2];
-                dotY += offsets[i*2+1];
-            }
-            dotX = dotX/found.size()*scale;
-            dotY = dotY/found.size()*scale;
-        }
+        float dotX = smoothX*scale, dotY = smoothY*scale;
         int level = NightTracker.level(moved);
         String status, bar = null;
         float progress = -1f;
@@ -259,11 +231,66 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             status = getString(nightStill ? R.string.ob_night_tripod : nightSteady ? R.string.ob_night_steady : R.string.ob_night_moving);
         int colour = level == 0 ? 0xFF4CD48A : level == 1 ? 0xFFE5C33A : 0xFFE5484D;
         night.show(ref, cur, levels, status, colour, phase != PHASE_IDLE, dotX, dotY, level, progress, bar);
+        if( phase == PHASE_IDLE )
+            refreshPoints(px, h, offsets, outlier, moved, now);
         if( nightPressed >= 0 && !capturing && phase == PHASE_IDLE && (nightSteady || now-nightPressed > NIGHT_TIMEOUT_MS) ) {
             nightPressed = -1;
             busy.setVisibility(View.GONE);
             startCheck();
         }
+    }
+
+    /**
+     * Before the shutter: when the phone has clearly moved, the current picture becomes the new
+     * reference and the reliable points move along; doubtful points are replaced at most every
+     * 600 ms, missing ones every 2 s. Runs after drawing, so a frame never mixes old and new points.
+     */
+    private void refreshPoints(int[] px, int h, int[] offsets, boolean[] outlier, double moved, long now) {
+        int n = outlier.length;
+        int bad = 0;
+        for(boolean b : outlier)
+            bad += b ? 1 : 0;
+        if( moved >= 2.0 ) {
+            // clear movement: the current picture becomes the reference, reliable points move along
+            List<Integer> keep = new ArrayList<>();
+            for(int i=0;i<n;i++)
+                if( !outlier[i] ) {
+                    keep.add(nightPoints[i*2]+offsets[i*2]);
+                    keep.add(nightPoints[i*2+1]+offsets[i*2+1]);
+                }
+            setReference(px);
+            nightPoints = toArray(keep);
+            if( now-lastPick > 600 ) {
+                nightPoints = NightTracker.pickStable(px, NIGHT_W, h, nightPoints, NightTracker.MAX_POINTS);
+                lastPick = now;
+            }
+        }
+        else if( (bad > 0 && now-lastPick > 600) || (n < NightTracker.MAX_POINTS && now-lastPick > 2000) ) {
+            // doubtful points are dropped and replaced; the reference stays, so nothing jumps
+            List<Integer> keep = new ArrayList<>();
+            for(int i=0;i<n;i++)
+                if( !outlier[i] ) {
+                    keep.add(nightPoints[i*2]);
+                    keep.add(nightPoints[i*2+1]);
+                }
+            nightPoints = NightTracker.pickStable(nightRef, NIGHT_W, h, toArray(keep), NightTracker.MAX_POINTS);
+            lastPick = now;
+        }
+    }
+
+    private static int[] toArray(List<Integer> l) {
+        int[] r = new int[l.size()];
+        for(int i=0;i<r.length;i++)
+            r[i] = l.get(i);
+        return r;
+    }
+
+    /** New reference picture; the movement shown starts again from zero. */
+    private void setReference(int[] px) {
+        nightRef = px;
+        nightGain = NightTracker.stretchGain(px);
+        smoothX = 0f;
+        smoothY = 0f;
     }
 
     /** Phase 1: the reference stays fixed, then dark, bright and middle exposure in turn. */
@@ -274,7 +301,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         }
         phase = PHASE_CHECK;
         phaseStart = SystemClock.uptimeMillis();
-        nightRef = lastLuma;
+        setReference(lastLuma);
         if( nightPoints.length == 0 )
             nightPoints = NightTracker.pickStable(nightRef, NIGHT_W, nightH, new int[0], NightTracker.MAX_POINTS);
         checkLumas.clear();
@@ -305,7 +332,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             int[] kept = NightTracker.survivors(checkLumas, NIGHT_W, nightH, nightPoints);
             if( kept.length > 0 )
                 nightPoints = kept;
-            nightRef = px;
+            setReference(px);
             startNight();
         }
     }

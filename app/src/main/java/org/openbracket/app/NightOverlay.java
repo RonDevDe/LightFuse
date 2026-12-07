@@ -14,7 +14,7 @@ import android.view.View;
  * inside), and a time bar at the bottom shows the phase and the frames taken.
  */
 final class NightOverlay extends View {
-    static final float ENLARGE = 3f, DOT_ENLARGE = 5f;
+    static final float ENLARGE = 2f, DOT_ENLARGE = 4f;
     private static final int[] LEVEL = {0xFF4CD48A, 0xFFE5C33A, 0xFFE5484D, 0xFF8A8F98};
     private float[] ref = new float[0], now = new float[0];
     private int[] levels = new int[0];
