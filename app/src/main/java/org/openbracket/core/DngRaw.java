@@ -275,22 +275,37 @@ public final class DngRaw {
         }
     }
 
-    /** Develops rows one after another; keeps three raw rows. */
+    /**
+     * Develops rows one after another; keeps five raw rows. Colours are filled in with the
+     * gradient corrected interpolation of Malvar, He and Cutler (2004): the missing colours follow
+     * the local detail of the colour that is there, so edges stay sharp and get fewer colour
+     * fringes than with plain averaging.
+     */
     public final class Developer {
-        private final float[][] rows = new float[3][width];
-        private int loaded = -10;
+        private final float[][] rows = new float[5][width];
+        private final int[] have = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
 
+        /** Raw row y, mirrored at the top and bottom edge (by two, so the colour pattern stays). */
         private float[] raw(int y) {
-            return rows[Math.floorMod(y, 3)];
+            if( y < 0 )
+                y = -y;
+            if( y >= height )
+                y = 2*(height-1)-y;
+            y = Math.max(0, Math.min(height-1, y));
+            int slot = Math.floorMod(y, 5);
+            if( have[slot] != y ) {
+                normalRow(y, rows[slot]);
+                have[slot] = y;
+            }
+            return rows[slot];
         }
 
-        private void ensure(int y) {
-            if( loaded != y-1 ) {
-                normalRow(y-1, rows[Math.floorMod(y-1, 3)]);
-                normalRow(y, rows[Math.floorMod(y, 3)]);
-            }
-            normalRow(y+1, rows[Math.floorMod(y+1, 3)]);
-            loaded = y;
+        private int mx(int x) {
+            if( x < 0 )
+                x = -x;
+            if( x >= width )
+                x = 2*(width-1)-x;
+            return Math.max(0, Math.min(width-1, x));
         }
 
         /**
@@ -298,29 +313,29 @@ public final class DngRaw {
          * @param level highest raw share around each pixel, for clipping
          */
         public void row(int y, float[] rgb, float[] level) {
-            ensure(y);
-            float[] up = raw(y-1), mid = raw(y), down = raw(y+1);
-            if( y == 0 )
-                up = down;
-            if( y == height-1 )
-                down = up;
+            float[] u2 = raw(y-2), u1 = raw(y-1), m = raw(y), d1 = raw(y+1), d2 = raw(y+2);
             float[] c = new float[3];
             for(int x=0;x<width;x++) {
-                int l = x > 0 ? x-1 : x+1, r = x < width-1 ? x+1 : x-1;
+                int l1 = mx(x-1), r1 = mx(x+1), l2 = mx(x-2), r2 = mx(x+2);
                 int here = colour(x, y);
-                float maxRaw = Math.max(mid[x], Math.max(Math.max(mid[l], mid[r]), Math.max(up[x], down[x])));
-                c[here] = mid[x];
+                float v = m[x];
+                float maxRaw = Math.max(v, Math.max(Math.max(m[l1], m[r1]), Math.max(u1[x], d1[x])));
+                c[here] = v;
                 if( here == 1 ) {
-                    // green pixel: the colour of the row neighbours and the colour of the column neighbours
-                    int rowColour = colour(l, y), colColour = colour(x, y > 0 ? y-1 : y+1);
-                    c[rowColour] = (mid[l]+mid[r])*0.5f;
-                    c[colColour] = (up[x]+down[x])*0.5f;
+                    int rowColour = colour(l1, y), colColour = colour(x, y > 0 ? y-1 : y+1);
+                    // colour of the row neighbours at a green pixel
+                    float rowC = (5f*v + 4f*(m[l1]+m[r1]) - (m[l2]+m[r2]) - (u1[l1]+u1[r1]+d1[l1]+d1[r1]) + 0.5f*(u2[x]+d2[x]))/8f;
+                    // colour of the column neighbours
+                    float colC = (5f*v + 4f*(u1[x]+d1[x]) - (u2[x]+d2[x]) - (u1[l1]+u1[r1]+d1[l1]+d1[r1]) + 0.5f*(m[l2]+m[r2]))/8f;
+                    c[rowColour] = Math.max(0f, rowC);
+                    c[colColour] = Math.max(0f, colC);
                 }
                 else {
-                    c[1] = (mid[l]+mid[r]+up[x]+down[x])*0.25f;
-                    int other = 2-here;
-                    c[other] = (up[l]+up[r]+down[l]+down[r])*0.25f;
-                    maxRaw = Math.max(maxRaw, Math.max(Math.max(up[l], up[r]), Math.max(down[l], down[r])));
+                    float g = (4f*v + 2f*(m[l1]+m[r1]+u1[x]+d1[x]) - (m[l2]+m[r2]+u2[x]+d2[x]))/8f;
+                    float o = (6f*v + 2f*(u1[l1]+u1[r1]+d1[l1]+d1[r1]) - 1.5f*(m[l2]+m[r2]+u2[x]+d2[x]))/8f;
+                    c[1] = Math.max(0f, g);
+                    c[2-here] = Math.max(0f, o);
+                    maxRaw = Math.max(maxRaw, Math.max(Math.max(u1[l1], u1[r1]), Math.max(d1[l1], d1[r1])));
                 }
                 float cr = c[0]*multiplier[0], cg = c[1]*multiplier[1], cb = c[2]*multiplier[2];
                 rgb[x*3] = rgbCam[0]*cr + rgbCam[1]*cg + rgbCam[2]*cb;

@@ -1554,7 +1554,7 @@ public class CameraController2 extends CameraController {
                     java.util.function.BooleanSupplier gate = slow_burst_gate;
                     if( gate != null && burst_type == BurstType.BURSTTYPE_EXPO && !gate.getAsBoolean() ) {
                         // LightFuse night: the phone moves, the preview runs on and the next frame waits
-                        handler.postDelayed(this, 40);
+                        handler.postDelayed(this, 20);
                         return;
                     }
                     // check for imageQueueWouldBlock needed for focus bracketing

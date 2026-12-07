@@ -1,16 +1,25 @@
-# Installation und Test LightFuse HDR Camera 0.5.1
+# Installation und Test LightFuse HDR Camera 0.5.2
 
 Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-0.5.1 installiert sich als Update über 0.5.0 und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 8).
+0.5.2 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 9).
+
+**Neu in 0.5.2:**
+- Foto: Zoom mit zwei Fingern, Doppeltipp 3×; Knöpfe unten etwa 60 % so groß; Tabs Allgemein, Metadaten, Bildqualität (Histogramm, Schärfe in 9 Feldern, Kontrast, Tonumfang, Körnung) und Bildvergleich (zweites Bild aus der Serie oder einem Ordner, „Gleiche Bildposition“ zoomt beide gemeinsam).
+- Nacht: Ziel sind wieder die Startpunkte, aber nur die Bildpunkte zählen, kein Lagesensor mehr. Grün bis 1,5 Pixel Abstand (vorher 0,75), dazu muss das Bild ruhig sein. Phase 1 dauert 2,4 s statt 3,6 s, jedes Bild wartet höchstens 2 s statt 4 s, Freigabe nach 0,12 s statt 0,55 s Ruhe.
+- Nacht: Verschiebung und Ruhe jedes Bildes werden als Koordinaten gespeichert; der Merger richtet die Bilder ab dieser Verschiebung aus (Schalter „Mit Nachtpunkten ausrichten“).
+- Nacht bei Tageslicht: Hinweis beim Auslösen, zusammengeführt wird dann aus den JPEGs statt aus RAW.
+- RAW: Farbinterpolation nach Malvar-He-Cutler, Farbe, Kontrast und Nachschärfung wie im Kamera-JPEG.
+- HDR: Die Tonkurve der Kamera wird aus der Serie gelernt; die Stufen stimmen jetzt (−3/−1,5/0/+1,5/+3 EV statt −2/−1,5/0/+2/+3,5). Ausrichtung auf Bruchteile eines Pixels.
+- HDR-Standard bei neuen Einstellungen: Klar 70 % mit Helligkeitsausgleich, näher an Pixel HDR+. Gespeicherte Einstellungen bleiben; zum Ausprobieren im Zahnrad „Klar“ wählen.
 
 **Neu in 0.5.1:** Absturz beim Öffnen des Nachtmodus behoben (Punkte wurden ersetzt, während noch mit den alten gerechnet wurde). Die Kreise zeigen jetzt die gemeinsame Bewegung aller verlässlichen Punkte, geglättet über mehrere Analysen; ein einzelner Punkt, der anders läuft, wird grau und ersetzt. Ist das Handy laut Lagesensor ruhig, gilt ein einzelner zweifelhafter Punkt nicht als Wackeln. Die Vergrößerung der Bewegung ist kleiner (2× statt 3×).
 
 ## Bauen
 
 ```bash
-unzip LightFuse-0.5.1-source.zip
-cd lightfuse-0.5.1
+unzip LightFuse-0.5.2-source.zip
+cd lightfuse-0.5.2
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -22,7 +31,7 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.5.1.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.2.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
 
 ### Bauen, prüfen und abliefern in einem Lauf
 
@@ -31,7 +40,7 @@ Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version au
 ```bash
 ./scripts/android/build-and-deliver.sh
 # Ziel und Telegram nach Bedarf:
-LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-1 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-2 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
 ```
 
 Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.
@@ -88,6 +97,14 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 | 21 | Mehrere umbenennen | Name mit _01, _02 … in angezeigter Reihenfolge |
 | 22 | Eigenschaften | Ort, Anzahl, HDR/Filter/RAW, mit Ort, Größe, Zeitraum |
 | 23 | Foto öffnen, links und rechts wischen, auch über dem Text darunter | Nächstes und vorheriges Foto; am Ende Hinweis „Letztes Foto“ |
+| 24 | Foto, zwei Finger auseinander, Doppeltipp | Zoom bis 12×, Doppeltipp 3× und zurück; gezoomt wechselt Wischen nicht das Foto |
+| 25 | Foto, Tab Metadaten | Alle EXIF-Felder, bei LightFuse-Bildern mit Bildbeschreibung |
+| 26 | Foto, Tab Bildqualität | Histogramm mit RGB, rote Marken bei Abschnitt, 9 Schärfefelder, Werte darunter |
+| 27 | HDR-Foto, Tab Bildvergleich › Originale der Serie, ein Einzelbild antippen | Zweites Bild darunter; mit „Gleiche Bildposition“ zoomen und verschieben beide gleich |
+| 28 | Bildvergleich › Ordner wählen, z. B. Pixel-Kamera-Foto | Vergleich mit einem Bild einer anderen App |
+| 29 | Nacht, Phase 2, Handy leicht verschieben und zurück | Punkte gelb/rot, nach Rückkehr in den Kreis sofort grün und Auslösen |
+| 30 | Nacht am Tag | Hinweis „Hell genug …“, Ergebnis aus JPEG |
+| 31 | HDR 5×2 gleiche Szene wie am 8.11. | Bildbeschreibung „Stufen -3 / -1.5 / 0 / +1.5 / +3 EV“, Ecken schärfer |
 
 **Bitte messen:** Dauer der Nachtserie 5×3 mit und ohne RAW bis zur Serienprüfung, Dauer der Automatik und des fertigen Bildes.
 
@@ -95,7 +112,7 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 
 ## Grenzen dieser Version
 
-- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 52 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
+- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 55 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
 - Nacht: Die Freigabe pro Bild nutzt die langsame Serienaufnahme der Kamera. Während einer langen Belichtung steht der Sucher für diese Zeit still. Der Vergleich der Punkte über verschiedene Belichtungen ist auf echten Geräten noch nicht erprobt; ohne erkennbare Punkte gilt der Lagesensor.
 - Die Automatik bewertet auf kleinen Vorschauen. Sie wählt aus den vorhandenen Bildern und Tonverfahren, sie erfindet nichts dazu. Ihre Gewichtung ist ein erster Stand und braucht deine Vergleichsbilder.
 - RAW bei Nachtserien bis 21 Bilder. Die DNG bleiben bis zum Ende der Serie im Speicher.

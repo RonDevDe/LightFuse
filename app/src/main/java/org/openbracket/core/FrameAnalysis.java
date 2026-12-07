@@ -20,6 +20,7 @@ public final class FrameAnalysis {
         public double shiftPercent; // shift as a share of the image width
         public double sharpness; // 0..100, relative to the sharpest frame of the group
         public double difference; // percent of pixels that still differ from the reference
+        public boolean reference; // the frame all others are aligned to
     }
 
     private static final int MAX_LEVEL_SHIFT = 2, LEVELS = 3;
@@ -352,6 +353,7 @@ public final class FrameAnalysis {
         }
         int refIndex = order[n/2];
         for(Frame f : frames) {
+            f.reference = f.index == refIndex;
             if( f.index == refIndex )
                 continue;
             int[] s = align(lumas.get(refIndex), lumas.get(f.index), w, h);

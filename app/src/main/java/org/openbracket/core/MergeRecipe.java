@@ -8,6 +8,15 @@ public final class MergeRecipe {
     public boolean ownMerger, reduceGhosts, raw, calmLights, removeSpots;
     /** Noise reduction in dark areas, see NightDenoise. On unless switched off. */
     public boolean denoise = true;
+    /** Night: start the alignment from the shifts the control points measured. On unless switched off. */
+    public boolean useTracking = true;
+    /**
+     * Shifts measured by the control points for the chosen frames, x and y as share of the
+     * picture width, NaN where unknown. Set for one merge, not saved.
+     */
+    public transient float[] tracked;
+    /** Set while merging DNG files: colour, contrast and sharpening the camera would add to a JPEG. */
+    public transient boolean rawLook;
     public int tone; // ToneOps
     public int superTone; // 0, SuperHdr.OPEN or SuperHdr.DEEP
     /** Start strength of every filter, so results stay natural and can be pushed later. */
@@ -19,12 +28,15 @@ public final class MergeRecipe {
     public int[] sliders = {100, 100, 100, 100}; // warmth, contrast, saturation, brightness
 
     public MergeRecipe copy() {
-        return parse(toString());
+        MergeRecipe r = parse(toString());
+        r.tracked = tracked;
+        r.rawLook = rawLook;
+        return r;
     }
 
     @Override public String toString() {
-        return String.format(Locale.ROOT, "own=%d;ghost=%d;raw=%d;lights=%d;spots=%d;denoise=%d;tone=%d;super=%d;amount=%d;look=%s;lookamount=%d;toneamount=%d;sliders=%d,%d,%d,%d",
-                ownMerger ? 1 : 0, reduceGhosts ? 1 : 0, raw ? 1 : 0, calmLights ? 1 : 0, removeSpots ? 1 : 0, denoise ? 1 : 0, tone, superTone, superAmount, look, lookAmount, toneAmount, sliders[0], sliders[1], sliders[2], sliders[3]);
+        return String.format(Locale.ROOT, "own=%d;ghost=%d;raw=%d;lights=%d;spots=%d;denoise=%d;track=%d;tone=%d;super=%d;amount=%d;look=%s;lookamount=%d;toneamount=%d;sliders=%d,%d,%d,%d",
+                ownMerger ? 1 : 0, reduceGhosts ? 1 : 0, raw ? 1 : 0, calmLights ? 1 : 0, removeSpots ? 1 : 0, denoise ? 1 : 0, useTracking ? 1 : 0, tone, superTone, superAmount, look, lookAmount, toneAmount, sliders[0], sliders[1], sliders[2], sliders[3]);
     }
 
     private static int number(String v, int fallback, int min, int max) {
@@ -53,6 +65,7 @@ public final class MergeRecipe {
                 case "lights": r.calmLights = number(v, 0, 0, 1) == 1; break;
                 case "spots": r.removeSpots = number(v, 0, 0, 1) == 1; break;
                 case "denoise": r.denoise = number(v, 1, 0, 1) == 1; break;
+                case "track": r.useTracking = number(v, 1, 0, 1) == 1; break;
                 case "tone": r.tone = number(v, 0, 0, ToneOps.COUNT-1); break;
                 case "super": r.superTone = number(v, 0, 0, SuperHdr.DEEP); break;
                 case "amount": r.superAmount = number(v, DEFAULT_AMOUNT, 0, 100); break;
@@ -84,6 +97,14 @@ public final class MergeRecipe {
     public static MergeRecipe[] builtIn() {
         return new MergeRecipe[]{preset(ToneOps.NATURAL, 0), preset(ToneOps.DETAIL, 0), preset(ToneOps.NATURAL, SuperHdr.OPEN), preset(ToneOps.DETAIL, SuperHdr.DEEP),
                 preset(ToneOps.SHADOWS, 0), night()};
+    }
+
+    /**
+     * Start values for HDR when nothing is saved yet: own merger, Clear at 70 %. More local
+     * contrast than Natural, closer to the look of the phone's own HDR (0.5.2).
+     */
+    public static MergeRecipe hdrDefault() {
+        return preset(ToneOps.CLEAR, 0);
     }
 
     /** Start values for a night series: lights from the dark frames, the Night tone. */

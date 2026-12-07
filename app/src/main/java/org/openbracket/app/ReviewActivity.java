@@ -201,11 +201,11 @@ public final class ReviewActivity extends Activity {
 
     private boolean[] recommended() {
         boolean[] on = options.ownMerger ? FrameAnalysis.recommendAll(analysis) : FrameAnalysis.recommend(analysis);
-        float[] motion = NightLog.get(base);
+        float[] motion = NightLog.get(this, base);
         if( motion != null && motion.length == on.length ) {
             // frames released while the points were red are left out, as long as others remain
             for(int i=0;i<on.length;i++)
-                if( on[i] && org.openbracket.core.NightTracker.level(motion[i]) == 2 && countOn(on) > 1 )
+                if( on[i] && org.openbracket.core.NightTracker.stillLevel(motion[i]) == 2 && countOn(on) > 1 )
                     on[i] = false;
         }
         return on;
@@ -299,6 +299,25 @@ public final class ReviewActivity extends Activity {
             }));
             toneChips.addView(Ui.chipGap(this));
         }
+    }
+
+    /** The shifts the night control points measured for these frames, as share of the width. */
+    private MergeRecipe tracked(MergeRecipe t, List<Integer> picks) {
+        NightLog.Entry e = NightLog.entry(this, base);
+        if( e == null || picks == null ) {
+            t.tracked = null;
+            return t;
+        }
+        float[] r = new float[picks.size()*2];
+        boolean any = false;
+        for(int k=0;k<picks.size();k++) {
+            float[] s = e.shift(picks.get(k), 1);
+            r[k*2] = s == null ? Float.NaN : s[0];
+            r[k*2+1] = s == null ? Float.NaN : s[1];
+            any |= s != null;
+        }
+        t.tracked = any ? r : null;
+        return t;
     }
 
     private double[] knownOf(List<Integer> picks) {
@@ -414,7 +433,7 @@ public final class ReviewActivity extends Activity {
             chosenFrames.add(frames.get(i));
             small.add(smalls.get(i));
         }
-        return Merger.ownPreview(chosenFrames, small, lumaW, lumaH, t, knownOf(picks), tones);
+        return Merger.ownPreview(chosenFrames, small, lumaW, lumaH, tracked(t, picks), knownOf(picks), tones);
     }
 
     /** The normal frame: the sharpest of the middle exposure group. */
@@ -478,10 +497,10 @@ public final class ReviewActivity extends Activity {
                 t.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{gain,0,0,0,0, 0,gain,0,0,0, 0,0,gain,0,0, 0,0,0,1,0})));
             }
             cell.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 72)));
-            float[] motion = NightLog.get(base);
+            float[] motion = NightLog.get(this, base);
             String text = exposureName(f.group, groups) + "\n" +
                     String.format(Locale.GERMANY, getString(R.string.ob_frame_values), f.sharpness, f.shiftPercent) +
-                    (motion != null && motion.length == analysis.size() ? "\n" + String.format(Locale.GERMANY, getString(R.string.ob_frame_motion), motion[i]) : "");
+                    (motion != null && motion.length == analysis.size() ? "\n" + (Float.isNaN(motion[i]) ? getString(R.string.ob_frame_motion_unknown) : String.format(Locale.GERMANY, getString(R.string.ob_frame_motion), motion[i])) : "");
             TextView label = Ui.text(this, text, 11, chosen[i] ? 0xFF17120A : Ui.TEXT);
             label.setPadding(pad, pad, pad, pad);
             cell.addView(label, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.WRAP));
@@ -557,7 +576,7 @@ public final class ReviewActivity extends Activity {
                 chosenFrames.add(frames.get(i));
                 small.add(smalls.get(i));
             }
-            Merger.Result res = Merger.ownPreview(chosenFrames, small, lumaW, lumaH, t, knownOf(picks));
+            Merger.Result res = Merger.ownPreview(chosenFrames, small, lumaW, lumaH, tracked(t, picks), knownOf(picks));
             note = res.unaligned > 0 || res.spots > 0 ? notes(res) : null;
             return res.bitmap;
         }
@@ -632,10 +651,12 @@ public final class ReviewActivity extends Activity {
     private void mergeFull() {
         final List<Uri> picks = new ArrayList<>();
         final List<int[]> small = new ArrayList<>();
+        final List<Integer> pickIndex = new ArrayList<>();
         for(int i=0;i<chosen.length;i++) {
             if( chosen[i] ) {
                 picks.add(uris.get(i));
                 small.add(smalls.get(i));
+                pickIndex.add(i);
             }
         }
         final Context app = getApplicationContext();
@@ -652,10 +673,13 @@ public final class ReviewActivity extends Activity {
             try {
                 Bitmap merged;
                 if( t.ownMerger ) {
-                    List<Uri> dngs = t.raw ? MediaRepo.siblings(app, picks, "dng") : null;
+                    // in bright light the camera JPEGs are better than our RAW development
+                    NightLog.Entry light = NightLog.entry(app, base);
+                    boolean useRaw = t.raw && (light == null || !light.bright());
+                    List<Uri> dngs = useRaw ? MediaRepo.siblings(app, picks, "dng") : null;
                     if( t.raw && dngs == null )
                         main.post(() -> Toast.makeText(this, R.string.ob_raw_missing, Toast.LENGTH_LONG).show());
-                    Merger.Result res = dngs != null ? Merger.rawFull(app, dngs, t) : Merger.ownFull(app, picks, small, smallW, smallH, t);
+                    Merger.Result res = dngs != null ? Merger.rawFull(app, dngs, tracked(t, pickIndex)) : Merger.ownFull(app, picks, small, smallW, smallH, tracked(t, pickIndex));
                     merged = res.bitmap;
                     info[0] = describe(app, frameCount, res.evs, t, dngs != null);
                     if( res.unaligned > 0 || res.spots > 0 ) {

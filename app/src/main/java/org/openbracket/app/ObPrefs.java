@@ -35,7 +35,10 @@ public final class ObPrefs {
     static int series(Context c) { return sp(c).getInt("ob_series", 3); }
     static void setSeries(Context c, int n) { sp(c).edit().putInt("ob_series", n).apply(); }
 
-    static MergeRecipe options(Context c) { return stored(sp(c).getString("ob_merge", null)); }
+    static MergeRecipe options(Context c) {
+        String s = sp(c).getString("ob_merge", null);
+        return s == null ? MergeRecipe.hdrDefault() : stored(s);
+    }
 
     /** Settings saved before 0.5.0 had 100 % as start strength; those become 70 %. */
     private static MergeRecipe stored(String s) {

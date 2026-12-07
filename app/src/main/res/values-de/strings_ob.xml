@@ -314,4 +314,25 @@
     <string name="ob_night_auto_hint">Vergleicht die Ergebnisse mit dem Normalbild und wählt Bilder und Tonverfahren</string>
     <string name="ob_frame_motion">Bewegung %.1f px</string>
     <string name="ob_exposure_step">Stufe %1$d von %2$d</string>
+    <string name="ob_frame_motion_unknown">Bewegung nicht gemessen</string>
+    <string name="ob_use_tracking">Mit Nachtpunkten ausrichten</string>
+    <string name="ob_use_tracking_hint">Nutzt die von den Kontrollpunkten gemessene Verschiebung jedes Bildes als Ausgangspunkt</string>
+    <string name="ob_tab_general">Allgemein</string>
+    <string name="ob_tab_meta">Metadaten</string>
+    <string name="ob_tab_quality">Bildqualität</string>
+    <string name="ob_tab_compare">Bildvergleich</string>
+    <string name="ob_q_working">Wird berechnet …</string>
+    <string name="ob_meta_none">Keine Metadaten in diesem Bild</string>
+    <string name="ob_q_histogram">Helligkeit und Farben (rote Marken: abgeschnitten)</string>
+    <string name="ob_q_sharp_grid">Schärfe in 9 Bereichen, bezogen auf den schärfsten</string>
+    <string name="ob_compare_b">Vergleichsbild</string>
+    <string name="ob_compare_pick">Unten ein Bild zum Vergleich wählen</string>
+    <string name="ob_compare_series">Originale der Serie</string>
+    <string name="ob_compare_folder">Ordner wählen</string>
+    <string name="ob_compare_sync_on">✓ Gleiche Bildposition</string>
+    <string name="ob_compare_sync_off">Gleiche Bildposition</string>
+    <string name="ob_compare_none_series">Zu diesem Foto gibt es keine weiteren Bilder der Serie</string>
+    <string name="ob_compare_none_folder">Keine Bilder in diesem Ordner</string>
+    <string name="ob_q_text">Helligkeit %1$d von 255 · Kontrast %2$.0f (RMS %3$.0f) · Tonumfang %4$.0f von 255\nAbgeschnitten: Schatten %5$.1f %%, Lichter %6$.1f %%\nRänder gegenüber Mitte: %7$d %% · Körnung in flachen Flächen %8$.1f</string>
+    <string name="ob_night_bright">Hell genug für normales HDR: Die Nachtserie wird aus den JPEGs zusammengeführt, nicht aus RAW</string>
 </resources>

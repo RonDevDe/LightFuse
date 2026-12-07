@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 8. November 2026, Version 0.5.1
+Stand: 8. November 2026, Version 0.5.2
 
 ## Von dir entschieden
 
@@ -99,6 +99,15 @@ Stand: 8. November 2026, Version 0.5.1
 | 72 | RAW bei Nachtserien bis 21 Bilder | Die DNG bleiben bis zum Serienende im Speicher |
 | 74 | Nachtpunkte zeigen die gemeinsame Bewegung (Median, dann Mittel der Punkte innerhalb 1,5 Pixel davon), geglättet; abweichende Punkte grau und ersetzt; ruhiger Lagesensor überstimmt einen einzelnen zweifelhaften Punkt | Echte Verwacklung bewegt alle Punkte gleich; einzelne springende Punkte waren Rauschen (0.5.1) |
 | 75 | Verfolgung mit 13×13-Feldern auf gleich aufgehelltem Bild, Mindestkontrast höher | Weniger Treffer im Rauschen (0.5.1) |
+| 76 | Nacht zielt wieder auf die Startpunkte, aber ohne Lagesensor; grün bis 1,5 Pixel (192 breit) und ruhig; Freigabe nach 120 ms; Phase 1 3 × 0,8 s; höchstens 2 s Warten pro Bild | Dein Feedback: Sensor erschwerte das Treffen, Aufnahme dauerte zu lange; der Rest wird über die gespeicherte Verschiebung ausgeglichen (0.5.2) |
+| 77 | Verschiebung, Ruhe und Lichtwert jeder Nachtserie als kleine Textdatei im App-Ordner, nicht im Bild | Unsichtbare Koordinaten, wie gewünscht |
+| 78 | Merger übernimmt die gemessene Verschiebung als grobe Ausrichtung, Feinausrichtung ab dort | Grobausrichtung findet in sehr dunklen Bildern wenig |
+| 79 | Tonkurve nach Robertson aus der Serie, nur wenn Belichtungen bekannt sind, die Serie mindestens 1,5 EV umfasst und die Kurve plausibel ist; sonst wie bisher | Gemessen 2026-11-08: falsche Stufen bei Pixel-JPEGs |
+| 80 | Ausrichtung auf 1/16 Pixel über eine Parabel durch die Kosten, Bilder werden linear zwischen Nachbarpixeln gemischt | Weichere Ecken bei HDR |
+| 81 | RAW: Malvar-He-Cutler, danach Sättigung 1,22, S-Kurve 0,14, Nachschärfung 0,7 mit Rauschschwelle; nur bei RAW | Kamera-JPEGs haben das bereits |
+| 82 | Nacht gilt als hell, wenn ISO × Belichtungszeit unter 1 liegt (Tag etwa 0,2, Zimmer etwa 3, Nacht ab 50); dann Merge aus JPEG | Am Tag ist der RAW-Weg schlechter |
+| 83 | HDR-Standard ohne gespeicherte Einstellung: Klar 70 %; lokale Tonverfahren auf mittleres Grau 0,45 angehoben (0,8–3×); Klar behält mehr Farbe | Näher an HDR+, siehe Vergleichsbild 0.5.2 |
+| 84 | Fotoansicht: Zoom bis 12×; Bildvergleich untereinander, gemeinsame Position über Bildmitte und Zoom relativ zur Bildgröße | Funktioniert auch bei Bildern verschiedener Größe |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2

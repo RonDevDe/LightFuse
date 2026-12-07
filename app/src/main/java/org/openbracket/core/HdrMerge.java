@@ -95,6 +95,9 @@ public final class HdrMerge {
         boolean[] brightest_, darkest_;
 
         public boolean inBrightest(int frame) { return brightest_[frame]; }
+        /** 8-bit value to linear: sRGB, or the camera curve learned from the series. */
+        float[] linear = LINEAR;
+        public boolean learnedCurve() { return linear != LINEAR; }
         public boolean inDarkest(int frame) { return darkest_[frame]; }
 
         /** Largest exposure factor, the value of a pixel in the brightest frame is linear*maxExposure. */
@@ -106,6 +109,23 @@ public final class HdrMerge {
         }
 
         /** Offset at full resolution: the frame pixel (x+dx, y+dy) belongs to the result pixel (x, y). */
+        /** Remaining fraction of a pixel per frame from the fine alignment, -0.5..0.5. */
+        float[] fracX, fracY;
+
+        public float fracX(int frame) { return fracX == null || !fine[frame] ? 0f : fracX[frame]; }
+        public float fracY(int frame) { return fracY == null || !fine[frame] ? 0f : fracY[frame]; }
+
+        /** With fractions of a pixel: the frame point (x+dx+fx, y+dy+fy) shows the reference point (x, y). */
+        public void setFine(int frame, int dx, int dy, float fx, float fy, boolean found) {
+            if( fracX == null ) {
+                fracX = new float[frames];
+                fracY = new float[frames];
+            }
+            fracX[frame] = Math.max(-0.5f, Math.min(0.5f, fx));
+            fracY[frame] = Math.max(-0.5f, Math.min(0.5f, fy));
+            setFine(frame, dx, dy, found);
+        }
+
         public void setFine(int frame, int dx, int dy, boolean found) {
             fineX[frame] = dx;
             fineY[frame] = dy;
@@ -124,6 +144,14 @@ public final class HdrMerge {
             float[] g = gain[frame];
             return (g[0]+g[1]+g[2])/3f;
         }
+    }
+
+    /** Mixes two ARGB pixels, share t of the second. */
+    public static int lerp(int a, int b, float t) {
+        int r = Math.round(((a>>16)&255) + t*(((b>>16)&255)-((a>>16)&255)));
+        int g = Math.round(((a>>8)&255) + t*(((b>>8)&255)-((a>>8)&255)));
+        int bl = Math.round((a&255) + t*((b&255)-(a&255)));
+        return 0xFF000000|(r<<16)|(g<<8)|bl;
     }
 
     private static int[] luma(int[] argb) {
@@ -253,6 +281,23 @@ public final class HdrMerge {
         return SuperHdr.box(grown, w, h, Math.max(1, w/160));
     }
 
+    /** Coarse shifts from the control points, relative to the reference frame of the analysis. */
+    static void applyTracked(List<FrameAnalysis.Frame> frames, float[] tracked) {
+        int ref = -1;
+        for(FrameAnalysis.Frame f : frames)
+            if( f.reference )
+                ref = f.index;
+        if( ref < 0 || Float.isNaN(tracked[ref*2]) )
+            return;
+        for(FrameAnalysis.Frame f : frames) {
+            float x = tracked[f.index*2], y = tracked[f.index*2+1];
+            if( Float.isNaN(x) || Float.isNaN(y) )
+                continue;
+            f.shiftX = Math.round(x - tracked[ref*2]);
+            f.shiftY = Math.round(y - tracked[ref*2+1]);
+        }
+    }
+
     /** @param small ARGB copies of the chosen frames, all w by h */
     public static Plan plan(List<int[]> small, int w, int h, boolean reduceGhosts, boolean calmLights) {
         return plan(small, w, h, reduceGhosts, calmLights, null);
@@ -263,11 +308,23 @@ public final class HdrMerge {
      *              too few tones can be compared, which happens in very dark scenes.
      */
     public static Plan plan(List<int[]> small, int w, int h, boolean reduceGhosts, boolean calmLights, double[] known) {
+        return plan(small, w, h, reduceGhosts, calmLights, known, null);
+    }
+
+    /**
+     * @param tracked shifts measured by the night control points, x and y per frame in pixels of
+     *                the small copies, NaN where unknown, or null. Where known they replace the
+     *                coarse alignment, which finds little in very dark frames; the fine alignment
+     *                then works from there at full size.
+     */
+    public static Plan plan(List<int[]> small, int w, int h, boolean reduceGhosts, boolean calmLights, double[] known, float[] tracked) {
         int n = small.size();
         List<int[]> lumas = new ArrayList<>();
         for(int[] p : small)
             lumas.add(luma(p));
         List<FrameAnalysis.Frame> frames = FrameAnalysis.analyze(lumas, w, h);
+        if( tracked != null && tracked.length >= 2*n )
+            applyTracked(frames, tracked);
         Integer[] order = new Integer[n];
         for(int i=0;i<n;i++)
             order[i] = i;
@@ -292,7 +349,16 @@ public final class HdrMerge {
             p.shiftY[i] = frames.get(i).shiftY;
         }
         p.gain[p.reference] = new float[]{1f, 1f, 1f};
-        for(int step : new int[]{1, -1}) {
+        // with known exposures the camera's own tone curve is learned; then the steps are exact
+        float[] curve = known != null ? ResponseCurve.learn(small, w, h, p.shiftX, p.shiftY, known) : null;
+        if( curve != null ) {
+            p.linear = curve;
+            for(int i=0;i<n;i++) {
+                float k = (float)(known[p.reference]/known[i]);
+                p.gain[i] = new float[]{k, k, k};
+            }
+        }
+        else for(int step : new int[]{1, -1}) {
             for(int k=n/2+step;k>=0 && k<n;k+=step) {
                 int near = order[k-step], far = order[k];
                 double bright = Math.max(frames.get(near).brightness, 1.0)/Math.max(frames.get(far).brightness, 1.0);
@@ -341,6 +407,17 @@ public final class HdrMerge {
         }
 
         /** Row of the frame that belongs to row y of the result. */
+        /** Second source row for alignment finer than a pixel, and its share; share 0 means none. */
+        public int sourceRow2(int frame, int y) {
+            float fy = plan.fracY(frame);
+            return Math.max(0, Math.min(height-1, sourceRow(frame, y) + (fy < 0 ? -1 : 1)));
+        }
+
+        public float rowShare(int frame) {
+            float a = Math.abs(plan.fracY(frame));
+            return a < 0.05f ? 0f : a;
+        }
+
         public int sourceRow(int frame, int y) {
             return Math.max(0, Math.min(height-1, y + plan.dy(frame, height)));
         }
@@ -379,11 +456,17 @@ public final class HdrMerge {
                 float exposure = plan.exposure[frame];
                 boolean brightest = plan.brightest_[frame], darkest = plan.darkest_[frame];
                 int dx = plan.dx(frame, width);
+                float fx = plan.fracX(frame), fa = Math.abs(fx);
+                int fs = fx < 0 ? -1 : 1;
+                if( fa < 0.05f )
+                    fx = 0f;
                 int at = y*width*CHANNELS;
                 own.position(at);
                 own.get(sum);
                 for(int x=0;x<width;x++) {
                     int p = row[Math.max(0, Math.min(width-1, x+dx))];
+                    if( fx != 0f ) // part of the neighbouring pixel, for alignment finer than a pixel
+                        p = lerp(p, row[Math.max(0, Math.min(width-1, x+dx+fs))], fa);
                     int r = (p>>16)&255, gr = (p>>8)&255, b = p&255;
                     int top = Math.max(r, Math.max(gr, b));
                     float w = (brightest ? 1f : LOW_PART[top])*(darkest ? 1f : HIGH_PART[top])*exposure;
@@ -394,9 +477,10 @@ public final class HdrMerge {
                     if( w < FLOOR*exposure && (brightest || darkest) )
                         w = FLOOR*exposure; // something must remain where a moved object masked everything
                     int i = x*CHANNELS;
-                    sum[i] += w*LINEAR[r]*g[0];
-                    sum[i+1] += w*LINEAR[gr]*g[1];
-                    sum[i+2] += w*LINEAR[b]*g[2];
+                    float[] lin = plan.linear;
+                    sum[i] += w*lin[r]*g[0];
+                    sum[i+1] += w*lin[gr]*g[1];
+                    sum[i+2] += w*lin[b]*g[2];
                     sum[i+3] += w;
                 }
                 own.position(at);
@@ -416,12 +500,17 @@ public final class HdrMerge {
                 float exposure = plan.exposure[frame];
                 boolean brightest = plan.brightest_[frame], darkest = plan.darkest_[frame];
                 int dx = plan.dx(frame, width);
+                float fx = plan.fracX(frame), fa = Math.abs(fx);
+                int fs = fx < 0 ? -1 : 1;
+                if( fa < 0.05f )
+                    fx = 0f;
                 int at = y*width*CHANNELS;
                 own.position(at);
                 own.get(sum);
                 for(int x=0;x<width;x++) {
                     int sx = Math.max(0, Math.min(width-1, x+dx));
-                    float v = level[sx];
+                    int sx2 = Math.max(0, Math.min(width-1, x+dx+fs));
+                    float v = fx == 0f ? level[sx] : level[sx] + fa*(level[sx2]-level[sx]);
                     float w = (brightest ? 1f : linearLow(v))*(darkest ? 1f : linearHigh(v))*exposure;
                     if( mask != null )
                         w *= keep[x];
@@ -430,9 +519,15 @@ public final class HdrMerge {
                     if( w < FLOOR*exposure && (brightest || darkest) )
                         w = FLOOR*exposure;
                     int i = x*CHANNELS;
-                    sum[i] += w*rgb[sx*3]*g[0];
-                    sum[i+1] += w*rgb[sx*3+1]*g[1];
-                    sum[i+2] += w*rgb[sx*3+2]*g[2];
+                    float cr = rgb[sx*3], cg = rgb[sx*3+1], cb = rgb[sx*3+2];
+                    if( fx != 0f ) {
+                        cr += fa*(rgb[sx2*3]-cr);
+                        cg += fa*(rgb[sx2*3+1]-cg);
+                        cb += fa*(rgb[sx2*3+2]-cb);
+                    }
+                    sum[i] += w*cr*g[0];
+                    sum[i+1] += w*cg*g[1];
+                    sum[i+2] += w*cb*g[2];
                     sum[i+3] += w;
                 }
                 own.position(at);

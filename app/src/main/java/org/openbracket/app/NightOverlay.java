@@ -14,7 +14,7 @@ import android.view.View;
  * inside), and a time bar at the bottom shows the phase and the frames taken.
  */
 final class NightOverlay extends View {
-    static final float ENLARGE = 2f, DOT_ENLARGE = 4f;
+    static final float ENLARGE = 2f;
     private static final int[] LEVEL = {0xFF4CD48A, 0xFFE5C33A, 0xFFE5484D, 0xFF8A8F98};
     private float[] ref = new float[0], now = new float[0];
     private int[] levels = new int[0];
@@ -44,7 +44,7 @@ final class NightOverlay extends View {
      * @param reference points as x, y pairs in view pixels, current where they are now
      * @param pointLevels 0 green, 1 yellow, 2 red, 3 lost, one per point
      * @param shooting phase 1 or 2 runs: centre circle and time bar are shown
-     * @param offsetX mean movement in view pixels, for the dot in the circle
+     * @param offsetX movement in units of the green tolerance, for the dot in the circle
      * @param barProgress 0..1, or below 0 for no bar
      */
     void show(float[] reference, float[] current, int[] pointLevels, String s, int c, boolean shooting,
@@ -80,7 +80,8 @@ final class NightOverlay extends View {
             shadow.setStrokeWidth(Ui.dp(c, 3));
             canvas.drawCircle(cx, cy, big, shadow);
             shadow.setStrokeWidth(Ui.dp(c, 2));
-            float mx = dotX*DOT_ENLARGE, my = dotY*DOT_ENLARGE, len = (float)Math.hypot(mx, my), room = big*1.6f;
+            // the dot comes in units of the green tolerance: on the ring means just still green
+            float mx = dotX*big, my = dotY*big, len = (float)Math.hypot(mx, my), room = big*1.6f;
             if( len > room ) { // stays visible when it has left the circle
                 mx *= room/len;
                 my *= room/len;

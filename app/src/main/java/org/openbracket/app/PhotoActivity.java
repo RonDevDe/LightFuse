@@ -48,14 +48,14 @@ public final class PhotoActivity extends Activity {
     /** Order of the gallery the photo was opened from, for swiping. */
     static List<Long> sequence = new ArrayList<>();
     private FrameLayout full;
-    private ImageView fullImage;
+    private ZoomImageView fullImage;
     private String renameTo;
     private LinearLayout bar;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private PhotoItem item;
-    private ImageView image;
+    private ZoomImageView image;
     private TextView details, place;
     private LinearLayout tagRow;
     private Button favorite;
@@ -106,29 +106,53 @@ public final class PhotoActivity extends Activity {
         root.addView(bar);
         ScrollView scroll = new ScrollView(this);
         LinearLayout body = Ui.column(this);
-        image = new ImageView(this);
-        image.setAdjustViewBounds(true);
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image = new ZoomImageView(this);
         image.setBackgroundColor(0xFF000000);
         image.setContentDescription(item.name);
-        final android.view.GestureDetector swipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(android.view.MotionEvent e) { return true; }
-            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
-                setFull(full.getVisibility() != View.VISIBLE);
-                return true;
-            }
-        });
-        View.OnTouchListener touch = (v, e) -> swipe.onTouchEvent(e);
-        image.setOnTouchListener(touch);
+        image.setTap(() -> setFull(full.getVisibility() != View.VISIBLE));
+        image.setListener(v -> follow(v));
         body.addView(image, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 340)));
+        // tabs below the picture
+        LinearLayout tabRow = Ui.row(this);
+        tabRow.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), 0);
+        int[] tabNames = {R.string.ob_tab_general, R.string.ob_tab_meta, R.string.ob_tab_quality, R.string.ob_tab_compare};
+        tabs = new Button[tabNames.length];
+        for(int t=0;t<tabNames.length;t++) {
+            final int which = t;
+            tabs[t] = Ui.chip(this, getString(tabNames[t]), t == 0, v -> showTab(which));
+            tabRow.addView(tabs[t]);
+            tabRow.addView(Ui.chipGap(this));
+        }
+        android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabRow);
+        body.addView(tabScroll);
+        general = Ui.column(this);
+        body.addView(general);
+        meta = Ui.text(this, "", 12, Ui.MUTED);
+        meta.setTextIsSelectable(true);
+        meta.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 16));
+        meta.setVisibility(View.GONE);
+        body.addView(meta);
+        quality = Ui.column(this);
+        quality.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 16));
+        qualityChart = new QualityView(this);
+        quality.addView(qualityChart);
+        qualityText = Ui.text(this, getString(R.string.ob_q_working), 13, Ui.MUTED);
+        quality.addView(qualityText, Ui.margins(this, Ui.MATCH, Ui.WRAP, 0, 4, 8, 4, 0));
+        quality.setVisibility(View.GONE);
+        body.addView(quality);
+        compare = buildCompare();
+        compare.setVisibility(View.GONE);
+        body.addView(compare);
         LinearLayout info = Ui.column(this);
         int p = Ui.dp(this, 16);
         info.setPadding(p, Ui.dp(this, 12), p, p);
         details = Ui.text(this, "", 13, Ui.MUTED);
         info.addView(details);
         info.addView(Ui.text(this, getString(R.string.ob_tags), 13, Ui.MUTED), Ui.margins(this, Ui.WRAP, Ui.WRAP, 0, 0, 14, 0, 0));
-        body.addView(info);
-        tagRow = Ui.chipRow(this, body);
+        general.addView(info);
+        tagRow = Ui.chipRow(this, general);
         LinearLayout loc = Ui.column(this);
         loc.setPadding(p, Ui.dp(this, 6), p, 0);
         place = Ui.text(this, "", 14, Ui.TEXT);
@@ -149,23 +173,23 @@ public final class PhotoActivity extends Activity {
                     Toast.makeText(PhotoActivity.this, R.string.ob_place_none, Toast.LENGTH_SHORT).show();
             }
         }), Ui.margins(this, Ui.MATCH, Ui.WRAP, 0, 0, 6, 0, 0));
-        body.addView(loc);
+        general.addView(loc);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
         LinearLayout actions = Ui.row(this);
-        actions.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 10));
-        actions.addView(Ui.button(this, getString(R.string.ob_edit), true, new View.OnClickListener() {
+        actions.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 6));
+        actions.addView(Ui.smallButton(this, getString(R.string.ob_edit), true, new View.OnClickListener() {
             @Override public void onClick(View v) { EditActivity.open(PhotoActivity.this, item); }
         }), Ui.margins(this, 0, Ui.WRAP, 1, 0, 0, 4, 0));
-        actions.addView(Ui.button(this, getString(R.string.ob_originals), false, new View.OnClickListener() {
+        actions.addView(Ui.smallButton(this, getString(R.string.ob_originals), false, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(PhotoActivity.this, GalleryActivity.class).putExtra(GalleryActivity.EXTRA_SERIES, SeriesName.parse(item.name).base));
             }
         }), Ui.margins(this, 0, Ui.WRAP, 1, 2, 0, 2, 0));
-        actions.addView(Ui.button(this, getString(R.string.ob_share), false, new View.OnClickListener() {
+        actions.addView(Ui.smallButton(this, getString(R.string.ob_share), false, new View.OnClickListener() {
             @Override public void onClick(View v) { chooseShare(); }
         }), Ui.margins(this, 0, Ui.WRAP, 1, 2, 0, 2, 0));
-        actions.addView(Ui.button(this, getString(R.string.ob_delete), false, new View.OnClickListener() {
+        actions.addView(Ui.smallButton(this, getString(R.string.ob_delete), false, new View.OnClickListener() {
             @Override public void onClick(View v) { confirmDelete(); }
         }), Ui.margins(this, 0, Ui.WRAP, 1, 4, 0, 0, 0));
         root.addView(actions);
@@ -173,10 +197,9 @@ public final class PhotoActivity extends Activity {
         container.addView(root, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         full = new FrameLayout(this);
         full.setBackgroundColor(0xFF000000);
-        fullImage = new ImageView(this);
-        fullImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        fullImage = new ZoomImageView(this);
         fullImage.setContentDescription(item.name);
-        fullImage.setOnTouchListener(touch);
+        fullImage.setTap(() -> setFull(false));
         full.addView(fullImage, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         Button back = Ui.chip(this, "‹ " + getString(R.string.ob_back), false, v -> setFull(false));
         full.addView(back, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, android.view.Gravity.TOP|android.view.Gravity.START));
@@ -207,6 +230,9 @@ public final class PhotoActivity extends Activity {
                 }
             });
         }
+        boolean zoomed = image.isZoomed() || fullImage.isZoomed() || (imageB != null && imageB.isZoomed());
+        if( zoomed || e.getPointerCount() > 1 || tab == 3 ) // zoom, pinch and the comparison strip keep their touches
+            return super.dispatchTouchEvent(e);
         if( pager.onTouchEvent(e) ) {
             android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
             cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
@@ -219,8 +245,10 @@ public final class PhotoActivity extends Activity {
 
     private void setFull(boolean on) {
         full.setVisibility(on ? View.VISIBLE : View.GONE);
-        if( on )
+        if( on ) {
             fullImage.setImageDrawable(image.getDrawable());
+            fullImage.setViewport(image.centreX(), image.centreY(), image.zoom());
+        }
     }
 
     /** Next or previous photo of the gallery. */
@@ -312,6 +340,7 @@ public final class PhotoActivity extends Activity {
                         if( destroyed )
                             return;
                         if( b != null ) {
+                            shownBitmap = b;
                             image.setImageBitmap(b);
                             if( full.getVisibility() == View.VISIBLE )
                                 fullImage.setImageBitmap(b);
@@ -333,6 +362,215 @@ public final class PhotoActivity extends Activity {
                     }
                 });
             }
+        });
+    }
+
+    // tabs
+    private Button[] tabs;
+    private int tab;
+    private LinearLayout general, quality, compare, strip;
+    private TextView meta, qualityText, compareInfo;
+    private QualityView qualityChart;
+    private ZoomImageView imageB;
+    private Bitmap shownBitmap;
+    private boolean qualityDone, metaDone, sync = true;
+    private final List<PhotoItem> candidates = new ArrayList<>();
+    private final ExecutorService thumbs = Executors.newSingleThreadExecutor();
+
+    private void showTab(int which) {
+        tab = which;
+        for(int t=0;t<tabs.length;t++) {
+            tabs[t].setTextColor(t == which ? Ui.ACCENT_TEXT : Ui.TEXT);
+            tabs[t].setBackground(Ui.shape(this, t == which ? Ui.ACCENT_DARK : Ui.SURFACE, t == which ? Ui.ACCENT : Ui.LINE, 22));
+        }
+        general.setVisibility(which == 0 ? View.VISIBLE : View.GONE);
+        meta.setVisibility(which == 1 ? View.VISIBLE : View.GONE);
+        quality.setVisibility(which == 2 ? View.VISIBLE : View.GONE);
+        compare.setVisibility(which == 3 ? View.VISIBLE : View.GONE);
+        if( which == 1 && !metaDone )
+            loadMeta();
+        if( which == 2 && !qualityDone )
+            loadQuality();
+        if( which == 3 && candidates.isEmpty() )
+            loadSeriesCandidates();
+    }
+
+    /** All readable EXIF fields, one per line. */
+    private void loadMeta() {
+        metaDone = true;
+        final Context app = getApplicationContext();
+        final Uri u = MediaRepo.uri(item.id);
+        meta.setText(R.string.ob_q_working);
+        worker.execute(() -> {
+            final String text = MediaRepo.allExif(app, u);
+            main.post(() -> {
+                if( !destroyed )
+                    meta.setText(text.isEmpty() ? getString(R.string.ob_meta_none) : text);
+            });
+        });
+    }
+
+    private void loadQuality() {
+        final Bitmap b = shownBitmap;
+        if( b == null )
+            return;
+        qualityDone = true;
+        worker.execute(() -> {
+            int w = b.getWidth(), h = b.getHeight();
+            int[] px = new int[w*h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
+            final org.openbracket.core.QualityStats q = org.openbracket.core.QualityStats.of(px, w, h);
+            main.post(() -> {
+                if( destroyed )
+                    return;
+                qualityChart.show(q);
+                qualityText.setText(getString(R.string.ob_q_text, Math.round(q.mean), q.contrast, q.rmsContrast, q.range,
+                        q.shadowClip, q.highlightClip, Math.round(q.centreToEdge*100), q.noise));
+            });
+        });
+    }
+
+    /** Comparison: a second picture below, chosen from the series originals or any folder. */
+    private LinearLayout buildCompare() {
+        LinearLayout c = Ui.column(this);
+        c.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 12));
+        imageB = new ZoomImageView(this);
+        imageB.setBackgroundColor(0xFF000000);
+        imageB.setContentDescription(getString(R.string.ob_compare_b));
+        imageB.setListener(v -> follow(v));
+        c.addView(imageB, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 340)));
+        compareInfo = Ui.text(this, getString(R.string.ob_compare_pick), 12, Ui.MUTED);
+        compareInfo.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 16), Ui.dp(this, 4));
+        c.addView(compareInfo);
+        LinearLayout controls = Ui.row(this);
+        controls.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        final Button syncChip = Ui.chip(this, "", sync, null);
+        syncChip.setOnClickListener(v -> {
+            sync = !sync;
+            renderSync(syncChip);
+            if( sync )
+                follow(image);
+        });
+        renderSync(syncChip);
+        controls.addView(syncChip);
+        controls.addView(Ui.chipGap(this));
+        controls.addView(Ui.chip(this, getString(R.string.ob_compare_series), false, v -> loadSeriesCandidates()));
+        controls.addView(Ui.chipGap(this));
+        controls.addView(Ui.chip(this, getString(R.string.ob_compare_folder), false, v -> chooseCompareFolder()));
+        android.widget.HorizontalScrollView cs = new android.widget.HorizontalScrollView(this);
+        cs.setHorizontalScrollBarEnabled(false);
+        cs.addView(controls);
+        c.addView(cs);
+        strip = Ui.row(this);
+        strip.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), 0);
+        android.widget.HorizontalScrollView ss = new android.widget.HorizontalScrollView(this);
+        ss.setHorizontalScrollBarEnabled(false);
+        ss.addView(strip);
+        c.addView(ss);
+        return c;
+    }
+
+    private void renderSync(Button b) {
+        b.setText(getString(sync ? R.string.ob_compare_sync_on : R.string.ob_compare_sync_off));
+        b.setTextColor(sync ? Ui.ACCENT_TEXT : Ui.TEXT);
+        b.setBackground(Ui.shape(this, sync ? Ui.ACCENT_DARK : Ui.SURFACE, sync ? Ui.ACCENT : Ui.LINE, 22));
+    }
+
+    /** Same position: the other picture shows the same spot at the same zoom. */
+    private void follow(ZoomImageView from) {
+        if( !sync || imageB == null || tab != 3 )
+            return;
+        ZoomImageView to = from == image ? imageB : image;
+        to.setViewport(from.centreX(), from.centreY(), from.zoom());
+    }
+
+    private void loadSeriesCandidates() {
+        final Context app = getApplicationContext();
+        final String series = SeriesName.parse(item.name).base;
+        compareInfo.setText(R.string.ob_q_working);
+        worker.execute(() -> {
+            List<PhotoItem> found = new ArrayList<>();
+            for(PhotoItem p : MediaRepo.query(app, null))
+                if( p.id != item.id && series.equals(SeriesName.parse(p.name).base) && !p.mime.contains("dng") )
+                    found.add(p);
+            PhotoItem.sort(found, PhotoItem.Sort.NAME);
+            main.post(() -> showCandidates(found, R.string.ob_compare_none_series));
+        });
+    }
+
+    private void chooseCompareFolder() {
+        final Context app = getApplicationContext();
+        worker.execute(() -> {
+            final List<String> folders = new ArrayList<>(MediaRepo.folders(app));
+            main.post(() -> {
+                if( destroyed )
+                    return;
+                String[] labels = new String[folders.size()];
+                for(int i=0;i<labels.length;i++)
+                    labels[i] = "📁 " + folders.get(i);
+                new AlertDialog.Builder(this).setTitle(R.string.ob_compare_folder).setItems(labels, (d, w) -> {
+                    final String rel = folders.get(w);
+                    worker.execute(() -> {
+                        List<PhotoItem> found = new ArrayList<>();
+                        for(PhotoItem p : MediaRepo.queryPath(app, rel))
+                            if( p.id != item.id && !p.mime.contains("dng") )
+                                found.add(p);
+                        PhotoItem.sort(found, PhotoItem.Sort.NEWEST);
+                        if( found.size() > 80 )
+                            found = new ArrayList<>(found.subList(0, 80));
+                        final List<PhotoItem> list = found;
+                        main.post(() -> showCandidates(list, R.string.ob_compare_none_folder));
+                    });
+                }).show();
+            });
+        });
+    }
+
+    private void showCandidates(List<PhotoItem> list, int none) {
+        if( destroyed )
+            return;
+        candidates.clear();
+        candidates.addAll(list);
+        strip.removeAllViews();
+        compareInfo.setText(list.isEmpty() ? getString(none) : getString(R.string.ob_compare_pick));
+        final Context app = getApplicationContext();
+        int edge = Ui.dp(this, 64);
+        for(final PhotoItem p : list) {
+            final ImageView t = new ImageView(this);
+            t.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            t.setBackgroundColor(0xFF23272B);
+            t.setContentDescription(p.name);
+            t.setOnClickListener(v -> pickB(p));
+            strip.addView(t, Ui.margins(this, edge, edge, 0, 0, 0, 6, 0));
+            thumbs.execute(() -> {
+                final Bitmap b = MediaRepo.thumbnail(app, p, 160);
+                main.post(() -> {
+                    if( !destroyed && b != null )
+                        t.setImageBitmap(b);
+                });
+            });
+        }
+    }
+
+    private void pickB(final PhotoItem p) {
+        final Context app = getApplicationContext();
+        compareInfo.setText(p.name);
+        worker.execute(() -> {
+            Bitmap b = null;
+            try {
+                b = MediaRepo.decode(app, MediaRepo.uri(p.id), 1600);
+            }
+            catch(IOException | RuntimeException | OutOfMemoryError ignored) { }
+            final Bitmap shown = b;
+            final MediaRepo.Info i = MediaRepo.readInfo(app, MediaRepo.uri(p.id));
+            main.post(() -> {
+                if( destroyed || shown == null )
+                    return;
+                imageB.setImageBitmap(shown);
+                if( sync )
+                    imageB.setViewport(image.centreX(), image.centreY(), image.zoom());
+                compareInfo.setText(p.name + (i.exposure != null || i.iso != null ? " · " + exposure(i) : ""));
+            });
         });
     }
 
@@ -608,6 +846,7 @@ public final class PhotoActivity extends Activity {
     @Override protected void onDestroy() {
         destroyed = true;
         worker.shutdown();
+        thumbs.shutdownNow();
         super.onDestroy();
     }
 }

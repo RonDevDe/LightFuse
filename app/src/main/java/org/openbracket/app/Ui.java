@@ -51,7 +51,7 @@ final class Ui {
         return t;
     }
 
-    private static GradientDrawable shape(Context c, int fill, int stroke, float radius) {
+    static GradientDrawable shape(Context c, int fill, int stroke, float radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(dp(c, radius));
@@ -73,6 +73,16 @@ final class Ui {
         b.setBackground(shape(c, primary ? ACCENT : SURFACE, primary ? ACCENT : LINE, 8));
         b.setStateListAnimator(null);
         b.setOnClickListener(l);
+        return b;
+    }
+
+    /** About 60 % of a normal button: for rows of actions below a picture. */
+    static Button smallButton(Context c, CharSequence s, boolean primary, View.OnClickListener l) {
+        Button b = button(c, s, primary, l);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setMinHeight(dp(c, 32));
+        b.setMinimumHeight(dp(c, 32));
+        b.setPadding(dp(c, 6), 0, dp(c, 6), 0);
         return b;
     }
 

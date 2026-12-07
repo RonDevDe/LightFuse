@@ -185,6 +185,41 @@ final class MediaRepo {
         return any ? r : null;
     }
 
+    /** All EXIF fields worth showing, as "Name: value" lines. */
+    static String allExif(Context c, Uri u) {
+        String[][] tags = {
+            {"Make", ExifInterface.TAG_MAKE}, {"Model", ExifInterface.TAG_MODEL}, {"Software", ExifInterface.TAG_SOFTWARE},
+            {"DateTimeOriginal", ExifInterface.TAG_DATETIME_ORIGINAL}, {"OffsetTimeOriginal", ExifInterface.TAG_OFFSET_TIME_ORIGINAL},
+            {"ImageWidth", ExifInterface.TAG_IMAGE_WIDTH}, {"ImageLength", ExifInterface.TAG_IMAGE_LENGTH},
+            {"PixelXDimension", ExifInterface.TAG_PIXEL_X_DIMENSION}, {"PixelYDimension", ExifInterface.TAG_PIXEL_Y_DIMENSION},
+            {"Orientation", ExifInterface.TAG_ORIENTATION}, {"ExposureTime", ExifInterface.TAG_EXPOSURE_TIME},
+            {"FNumber", ExifInterface.TAG_F_NUMBER}, {"ISO", ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY},
+            {"ExposureBiasValue", ExifInterface.TAG_EXPOSURE_BIAS_VALUE}, {"ExposureProgram", ExifInterface.TAG_EXPOSURE_PROGRAM},
+            {"MeteringMode", ExifInterface.TAG_METERING_MODE}, {"Flash", ExifInterface.TAG_FLASH},
+            {"WhiteBalance", ExifInterface.TAG_WHITE_BALANCE}, {"FocalLength", ExifInterface.TAG_FOCAL_LENGTH},
+            {"FocalLengthIn35mmFilm", ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM}, {"ApertureValue", ExifInterface.TAG_APERTURE_VALUE},
+            {"SubjectDistance", ExifInterface.TAG_SUBJECT_DISTANCE}, {"DigitalZoomRatio", ExifInterface.TAG_DIGITAL_ZOOM_RATIO},
+            {"ColorSpace", ExifInterface.TAG_COLOR_SPACE}, {"LensMake", ExifInterface.TAG_LENS_MAKE},
+            {"LensModel", ExifInterface.TAG_LENS_MODEL}, {"ImageDescription", ExifInterface.TAG_IMAGE_DESCRIPTION},
+            {"UserComment", ExifInterface.TAG_USER_COMMENT}, {"GPSLatitude", ExifInterface.TAG_GPS_LATITUDE},
+            {"GPSLatitudeRef", ExifInterface.TAG_GPS_LATITUDE_REF}, {"GPSLongitude", ExifInterface.TAG_GPS_LONGITUDE},
+            {"GPSLongitudeRef", ExifInterface.TAG_GPS_LONGITUDE_REF}, {"GPSAltitude", ExifInterface.TAG_GPS_ALTITUDE},
+            {"GPSDateStamp", ExifInterface.TAG_GPS_DATESTAMP}};
+        StringBuilder b = new StringBuilder();
+        try( InputStream in = c.getContentResolver().openInputStream(originalUri(c, u)) ) {
+            if( in == null )
+                return "";
+            ExifInterface e = new ExifInterface(in);
+            for(String[] t : tags) {
+                String v = e.getAttribute(t[1]);
+                if( v != null && !v.trim().isEmpty() )
+                    b.append(t[0]).append(": ").append(v.trim()).append('\n');
+            }
+        }
+        catch(IOException | RuntimeException ignored) { }
+        return b.toString().trim();
+    }
+
     static PhotoItem queryOne(Context c, long id) {
         List<PhotoItem> l = query(c, MediaStore.Images.Media._ID + "=?", new String[]{String.valueOf(id)});
         return l.isEmpty() ? null : l.get(0);

@@ -96,7 +96,7 @@ public final class FineAlign {
      */
     public static int[] refine(byte[] ref, byte[] frame, int w, int h, Patches p, int[] table, int predX, int predY, int range) {
         if( p.count() == 0 )
-            return new int[]{predX, predY, 0};
+            return new int[]{predX, predY, 0, 0, 0};
         long bestCost = Long.MAX_VALUE;
         int bx = predX, by = predY;
         for(int pass=0;pass<2;pass++) {
@@ -104,27 +104,9 @@ public final class FineAlign {
             int cx = bx, cy = by;
             for(int dy=cy-r;dy<=cy+r;dy+=step) {
                 for(int dx=cx-r;dx<=cx+r;dx+=step) {
-                    long cost = 0, n = 0;
-                    for(int k=0;k<p.count();k++) {
-                        for(int y=p.y[k];y<p.y[k]+p.size;y+=2) {
-                            int fy = y+dy;
-                            if( fy < 0 || fy >= h )
-                                continue;
-                            for(int x=p.x[k];x<p.x[k]+p.size;x+=2) {
-                                int fx = x+dx;
-                                if( fx < 0 || fx >= w )
-                                    continue;
-                                int f = table[frame[fy*w+fx]&255];
-                                if( f < 0 )
-                                    continue;
-                                cost += Math.abs((ref[y*w+x]&255)-f);
-                                n++;
-                            }
-                        }
-                    }
-                    if( n == 0 )
+                    long cost = cost(ref, frame, w, h, p, table, dx, dy);
+                    if( cost < 0 )
                         continue;
-                    cost = cost*1024/n;
                     if( cost < bestCost || (cost == bestCost && Math.abs(dx-predX)+Math.abs(dy-predY) < Math.abs(bx-predX)+Math.abs(by-predY)) ) {
                         bestCost = cost;
                         bx = dx;
@@ -133,6 +115,45 @@ public final class FineAlign {
                 }
             }
         }
-        return new int[]{bx, by, bestCost == Long.MAX_VALUE ? 0 : 1};
+        if( bestCost == Long.MAX_VALUE )
+            return new int[]{bx, by, 0, 0, 0};
+        // fraction of a pixel from a parabola through the costs left, here and right
+        int fx = sub(cost(ref, frame, w, h, p, table, bx-1, by), bestCost, cost(ref, frame, w, h, p, table, bx+1, by));
+        int fy = sub(cost(ref, frame, w, h, p, table, bx, by-1), bestCost, cost(ref, frame, w, h, p, table, bx, by+1));
+        return new int[]{bx, by, 1, fx, fy};
+    }
+
+    /** Vertex of the parabola through three costs, in 1/16 pixel, 0 if not a clear minimum. */
+    static int sub(long left, long here, long right) {
+        if( left < 0 || right < 0 )
+            return 0;
+        double d = left - 2.0*here + right;
+        if( d <= 0 )
+            return 0;
+        double f = (left - right)/(2.0*d);
+        return (int)Math.round(Math.max(-0.5, Math.min(0.5, f))*16);
+    }
+
+    /** Mean absolute difference times 1024 for one offset, -1 if no pixel could be compared. */
+    private static long cost(byte[] ref, byte[] frame, int w, int h, Patches p, int[] table, int dx, int dy) {
+        long cost = 0, n = 0;
+        for(int k=0;k<p.count();k++) {
+            for(int y=p.y[k];y<p.y[k]+p.size;y+=2) {
+                int fy = y+dy;
+                if( fy < 0 || fy >= h )
+                    continue;
+                for(int x=p.x[k];x<p.x[k]+p.size;x+=2) {
+                    int fx = x+dx;
+                    if( fx < 0 || fx >= w )
+                        continue;
+                    int f = table[frame[fy*w+fx]&255];
+                    if( f < 0 )
+                        continue;
+                    cost += Math.abs((ref[y*w+x]&255)-f);
+                    n++;
+                }
+            }
+        }
+        return n == 0 ? -1 : cost*1024/n;
     }
 }

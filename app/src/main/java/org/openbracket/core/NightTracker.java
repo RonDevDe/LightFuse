@@ -380,4 +380,20 @@ public final class NightTracker {
     public static int level(double moved) {
         return moved < 0.75 ? 0 : moved < 2.0 ? 1 : 2;
     }
+
+    /**
+     * Stillness while shooting: movement between two analyses in preview pixels. 0 green below
+     * 0.6, 1 yellow below 1.2, 2 red; unknown (no points) counts as green.
+     */
+    public static int stillLevel(float step) {
+        return Float.isNaN(step) ? 0 : step < 0.6f ? 0 : step < 1.2f ? 1 : 2;
+    }
+
+    /** Green tolerance while shooting, in preview pixels: wider than before the shutter. */
+    public static final float SHOOT_GREEN = 1.5f;
+
+    /** Distance from the start points while shooting: 0 green below 1.5, 1 yellow below 3, 2 red. */
+    public static int shootLevel(double moved) {
+        return moved < SHOOT_GREEN ? 0 : moved < 3.0 ? 1 : 2;
+    }
 }

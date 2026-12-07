@@ -210,14 +210,20 @@ final class Merger {
                 else {
                     int[] f = FineAlign.refine(refLuma, luma(b), width, height, patches, FineAlign.exposureTable(plan.gain(frame)),
                             plan.coarseX(frame, width), plan.coarseY(frame, height), range);
-                    plan.setFine(frame, f[0], f[1], f[2] == 1);
+                    plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
                 }
                 final int current = frame;
+                final float share = acc.rowShare(current);
                 rows(pool, threads, height, (from, to) -> {
                     HdrMerge.Accumulator.Worker w = acc.worker();
-                    int[] row = new int[width];
+                    int[] row = new int[width], row2 = share > 0f ? new int[width] : null;
                     for(int y=from;y<to;y++) {
                         b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
+                        if( row2 != null ) { // alignment finer than a pixel: part of the next row
+                            b.getPixels(row2, 0, width, 0, acc.sourceRow2(current, y), width, 1);
+                            for(int x=0;x<width;x++)
+                                row[x] = HdrMerge.lerp(row[x], row2[x], share);
+                        }
                         w.add(current, row, y);
                     }
                 });
@@ -281,12 +287,36 @@ final class Merger {
                 tone.row(linear, y, shown);
                 if( look != null )
                     look.row(shown, y);
+                if( r.rawLook )
+                    org.openbracket.core.Finishing.look(shown, width, 1.22f, 0.14f); // what the camera does for its JPEG
                 for(int x=0;x<width;x++)
                     row[x] = 0xFF000000 | (byte8(shown[x*3])<<16) | (byte8(shown[x*3+1])<<8) | byte8(shown[x*3+2]);
                 out.setPixels(row, 0, width, 0, y, width, 1);
             }
         });
+        if( r.rawLook )
+            sharpen(out, 0.7f, 4); // RAW has none of the camera's sharpening
         return out;
+    }
+
+    /** Unsharp masking over the whole picture, three rows at a time. */
+    private static void sharpen(Bitmap b, float amount, int threshold) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] up = new int[w], mid = new int[w], down = new int[w], out = new int[w];
+        b.getPixels(mid, 0, w, 0, 0, w, 1);
+        System.arraycopy(mid, 0, up, 0, w);
+        for(int y=0;y<h;y++) {
+            if( y+1 < h )
+                b.getPixels(down, 0, w, 0, y+1, w, 1);
+            else
+                System.arraycopy(mid, 0, down, 0, w);
+            org.openbracket.core.Finishing.sharpenRow(up, mid, down, out, w, amount, threshold);
+            b.setPixels(out, 0, w, 0, y, w, 1);
+            int[] t = up;
+            up = mid;
+            mid = down;
+            down = t;
+        }
     }
 
     private static int byte8(float v) {
@@ -307,7 +337,13 @@ final class Merger {
     }
 
     private static HdrMerge.Plan plan(List<int[]> small, int w, int h, MergeRecipe r, double[] known) {
-        HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights, known);
+        float[] prior = null;
+        if( r.useTracking && r.tracked != null && r.tracked.length == small.size()*2 ) {
+            prior = new float[r.tracked.length];
+            for(int i=0;i<prior.length;i++)
+                prior[i] = r.tracked[i]*w; // share of the width to pixels of the small copies
+        }
+        HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights, known, prior);
         if( r.removeSpots && p.frames > 1 ) {
             List<FlareSpots.Spot> spots = FlareSpots.find(p, small);
             HdrMerge.excludeSpots(p, spots);
@@ -445,20 +481,34 @@ final class Merger {
                     else {
                         int[] f = FineAlign.refine(refHalf, half, hw, hh, patches, FineAlign.exposureTable(plan.gain(frame)),
                                 plan.coarseX(frame, hw), plan.coarseY(frame, hh), range);
-                        plan.setFine(frame, f[0]*2, f[1]*2, f[2] == 1);
+                        // measured at half size: twice the shift, the rest as fraction of a pixel
+                        float tx = 2f*(f[0] + f[3]/16f), ty = 2f*(f[1] + f[4]/16f);
+                        int ix = Math.round(tx), iy = Math.round(ty);
+                        plan.setFine(frame, ix, iy, tx-ix, ty-iy, f[2] == 1);
                     }
                     final int current = frame;
+                    final float share = acc.rowShare(current);
                     rows(pool, threads, h, (from, to) -> {
                         HdrMerge.Accumulator.Worker worker = acc.worker();
-                        DngRaw.Developer dev = d.developer();
+                        DngRaw.Developer dev = d.developer(), dev2 = share > 0f ? d.developer() : null;
                         float[] rgb = new float[w*3], level = new float[w];
+                        float[] rgb2 = share > 0f ? new float[w*3] : null, level2 = share > 0f ? new float[w] : null;
                         for(int y=from;y<to;y++) {
                             dev.row(acc.sourceRow(current, y), rgb, level);
+                            if( dev2 != null ) { // alignment finer than a pixel: part of the next row
+                                dev2.row(acc.sourceRow2(current, y), rgb2, level2);
+                                for(int i=0;i<rgb.length;i++)
+                                    rgb[i] += share*(rgb2[i]-rgb[i]);
+                                for(int i=0;i<w;i++)
+                                    level[i] += share*(level2[i]-level[i]);
+                            }
                             worker.addLinear(current, rgb, level, y);
                         }
                     });
                 }
-                return finish(pool, threads, acc, plan, w, h, r, small, sw, sh);
+                MergeRecipe developed = r.copy();
+                developed.rawLook = true;
+                return finish(pool, threads, acc, plan, w, h, developed, small, sw, sh);
             }
             finally {
                 pool.shutdown();

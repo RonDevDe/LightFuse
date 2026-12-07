@@ -56,7 +56,7 @@ final class MergeOptionsUi {
     /** Fills body. withSeries adds the series length, which works from the next picture on. */
     static void build(Activity a, LinearLayout body, Store store, boolean withSeries, Runnable rebuild) {
         MergeRecipe o = store.get();
-        final Switch[] needOwn = new Switch[5];
+        final Switch[] needOwn = new Switch[6];
         Ui.switchRow(a, body, a.getString(R.string.ob_own_merger), a.getString(R.string.ob_own_merger_hint), o.ownMerger, (b, on) -> {
             MergeRecipe r = store.get();
             r.ownMerger = on;
@@ -87,6 +87,11 @@ final class MergeOptionsUi {
         needOwn[4] = Ui.switchRow(a, body, a.getString(R.string.ob_denoise), a.getString(R.string.ob_denoise_hint), o.denoise, (b, on) -> {
             MergeRecipe r = store.get();
             r.denoise = on;
+            store.set(r);
+        });
+        needOwn[5] = Ui.switchRow(a, body, a.getString(R.string.ob_use_tracking), a.getString(R.string.ob_use_tracking_hint), o.useTracking, (b, on) -> {
+            MergeRecipe r = store.get();
+            r.useTracking = on;
             store.set(r);
         });
         for(Switch s : needOwn)

@@ -75,7 +75,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     // night mode
     private NightOverlay night;
     /** Idle analysis about 30 % slower than before, so the points stay calm; faster while shooting. */
-    private static final long NIGHT_MS = 200, NIGHT_ACTIVE_MS = 100, NIGHT_TIMEOUT_MS = 6000, PHASE1_STEP_MS = 1200, FRAME_WAIT_MS = 4000;
+    private static final long NIGHT_MS = 200, NIGHT_ACTIVE_MS = 60, NIGHT_TIMEOUT_MS = 6000, PHASE1_STEP_MS = 800, FRAME_WAIT_MS = 2000;
     private static final int NIGHT_W = 192;
     private static final int PHASE_IDLE = 0, PHASE_CHECK = 1, PHASE_SHOOT = 2;
     private int[] nightRef, nightPoints = new int[0];
@@ -92,6 +92,14 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     /** Read by the camera thread before every further frame. */
     private volatile boolean gateOpen;
     private volatile double lastMoved;
+    private float prevCommonX, prevCommonY, stepSmooth;
+    private volatile float lastCommonX, lastCommonY;
+    private boolean havePrev;
+    private volatile boolean pointsSeen;
+    private long calmSince = -1;
+    private float nightLight;
+    /** Shift of each night frame against the reference in preview pixels, x and y, NaN if unknown. */
+    private final List<float[]> frameShift = java.util.Collections.synchronizedList(new ArrayList<>());
     private volatile long frameWaitSince;
     private volatile int framesTaken;
     private final List<Float> frameMotion = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -164,23 +172,39 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         boolean[] outlier = new boolean[n];
         float[] common = NightTracker.commonShift(offsets, cost, outlier);
         double raw;
+        // stillness: how far the picture moved since the last analysis, from the points alone.
+        // Night frames are released on this, not on returning to the starting position.
         if( common[2] >= 1 ) {
-            // smoothed over a few analyses: a single noisy frame no longer makes the circles jump
-            smoothX = 0.55f*smoothX + 0.45f*common[0];
-            smoothY = 0.55f*smoothY + 0.45f*common[1];
+            float sx = common[0]-prevCommonX, sy = common[1]-prevCommonY;
+            stepSmooth = havePrev ? 0.5f*stepSmooth + 0.5f*(float)Math.hypot(sx, sy) : 0f;
+            prevCommonX = common[0];
+            prevCommonY = common[1];
+            havePrev = true;
+            lastCommonX = common[0];
+            lastCommonY = common[1];
+            pointsSeen = true;
+        }
+        else {
+            havePrev = false;
+            pointsSeen = false;
+        }
+        if( common[2] >= 1 ) {
+            // smoothed over a few analyses: a single noisy frame no longer makes the circles jump;
+            // while shooting it follows faster, so a hit is seen at once
+            float k = phase == PHASE_SHOOT ? 0.65f : 0.45f;
+            smoothX = (1f-k)*smoothX + k*common[0];
+            smoothY = (1f-k)*smoothY + k*common[1];
             raw = Math.hypot(common[0], common[1]);
         }
         else {
             smoothX *= 0.5f;
             smoothY *= 0.5f;
-            raw = gyro > 0.03f ? 3 : gyro > 0.012f ? 1.2 : gyro > 0.006f ? 0.5 : 0;
+            raw = 0;
         }
-        // the gyroscope confirms: a calm phone with a single doubtful point is not shaking
+        // only the image points count; the gyroscope plays no part in the movement any more
         double moved = common[2] >= 1 ? Math.hypot(smoothX, smoothY) : raw;
-        if( common[2] < 2 && gyro < 0.004f )
-            moved = Math.min(moved, 0.5);
         lastMoved = moved;
-        boolean steadyNow = moved < 0.75, stillNow = moved < 0.3 && gyro < 0.006f;
+        boolean steadyNow = moved < 0.75, stillNow = moved < 0.3 && pointsSeen;
         steadySince = steadyNow ? (steadySince < 0 ? now : steadySince) : -1;
         stillSince = stillNow ? (stillSince < 0 ? now : stillSince) : -1;
         nightSteady = steadySince >= 0 && now-steadySince > 300;
@@ -202,8 +226,19 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             cur[i*2] = ref[i*2] + (outlier[i] ? 0 : smoothX*scale);
             cur[i*2+1] = ref[i*2+1] + (outlier[i] ? 0 : smoothY*scale);
         }
-        float dotX = smoothX*scale, dotY = smoothY*scale;
+        // dot in the centre circle in units of the green tolerance: inside the circle means green
+        float tolerance = phase == PHASE_SHOOT ? NightTracker.SHOOT_GREEN : 0.75f;
+        float dotX = smoothX/tolerance, dotY = smoothY/tolerance;
         int level = NightTracker.level(moved);
+        if( phase == PHASE_SHOOT ) {
+            // while shooting the start points are the target again, with a wider tolerance: the
+            // stored shift of each frame lets the merger correct what remains. The picture must
+            // also be still at that moment, otherwise the frame would be blurred.
+            level = !pointsSeen ? 0 : Math.max(NightTracker.shootLevel(moved), NightTracker.stillLevel(stepSmooth));
+            for(int i=0;i<n;i++)
+                if( !outlier[i] )
+                    levels[i] = level;
+        }
         String status, bar = null;
         float progress = -1f;
         if( phase == PHASE_CHECK ) {
@@ -219,9 +254,12 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             double ev = nightEvs != null && done < nightEvs.length ? nightEvs[done] : 0;
             bar = getString(R.string.ob_night_phase2, Math.min(done+1, nightTotal), nightTotal, String.format(Locale.GERMANY, "%+.0f", ev));
             status = getString(level == 0 ? R.string.ob_night_hold : level == 1 ? R.string.ob_night_slight : R.string.ob_night_wait_still);
-            // the camera thread asks before each frame; green and calm for a moment opens it
-            boolean waitedTooLong = frameWaitSince > 0 && now-frameWaitSince > FRAME_WAIT_MS;
-            gateOpen = (level == 0 && nightSteady) || waitedTooLong;
+            // the camera thread asks before each frame. Only the image points decide: back at the
+            // start points and still for 120 ms opens it. Without points it opens after a short wait.
+            long waited = frameWaitSince > 0 ? now-frameWaitSince : 0;
+            boolean calm = pointsSeen && level == 0;
+            calmSince = calm ? (calmSince < 0 ? now : calmSince) : -1;
+            gateOpen = (calm && now-calmSince >= 120) || (!pointsSeen && waited > 800) || waited > FRAME_WAIT_MS;
         }
         else if( nightPressed >= 0 )
             status = getString(R.string.ob_night_waiting);
@@ -343,10 +381,16 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             phase = PHASE_IDLE;
             return;
         }
+        // how much light there is, from the metered ISO and exposure time
+        nightLight = c.captureResultHasIso() && c.captureResultHasExposureTime() ? c.captureResultIso()*(c.captureResultExposureTime()/1e9f) : 0f;
+        if( nightLight > 0f && nightLight < NightLog.BRIGHT )
+            Toast.makeText(this, R.string.ob_night_bright, Toast.LENGTH_LONG).show();
         nightEvs = NightTracker.stageEvs(ObPrefs.nightStages(this), ObPrefs.nightPerStage(this));
         nightTotal = nightEvs.length;
         framesTaken = 0; // every frame, the first too, passes the gate
         frameMotion.clear();
+        frameShift.clear();
+        calmSince = -1;
         frameWaitSince = SystemClock.uptimeMillis();
         gateOpen = false;
         phase = PHASE_SHOOT;
@@ -357,7 +401,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         c.setSlowBurstGate(() -> {
             if( !gateOpen )
                 return false;
-            frameMotion.add((float)lastMoved);
+            frameMotion.add(pointsSeen ? stepSmooth : Float.NaN);
+            frameShift.add(pointsSeen ? new float[]{lastCommonX, lastCommonY} : new float[]{Float.NaN, Float.NaN});
             framesTaken++;
             gateOpen = false;
             frameWaitSince = SystemClock.uptimeMillis();
@@ -375,7 +420,12 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             float[] m = new float[frameMotion.size()];
             for(int i=0;i<m.length;i++)
                 m[i] = frameMotion.get(i);
-            NightLog.put(seriesBase, m);
+            float[] sh = new float[frameShift.size()*2];
+            for(int i=0;i<frameShift.size();i++) {
+                sh[i*2] = frameShift.get(i)[0];
+                sh[i*2+1] = frameShift.get(i)[1];
+            }
+            NightLog.put(this, seriesBase, m, sh, NIGHT_W, nightLight);
         }
         phase = PHASE_IDLE;
         nightRef = null;
@@ -1043,12 +1093,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         phase = PHASE_IDLE;
         if( sensors != null )
             sensors.unregisterListener(gyroListener);
-        if( on ) {
-            android.hardware.Sensor g = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
-            if( g != null )
-                sensors.registerListener(gyroListener, g, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+        if( on ) // the gyroscope is no longer used: only the image points decide (0.5.2)
             main.postDelayed(nightLoop, NIGHT_MS);
-        }
     }
 
     @Override protected void onPause() {

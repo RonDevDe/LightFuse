@@ -730,4 +730,89 @@ public class CoreTest {
         assertTrue(c[2] >= 2);
         assertTrue(Math.hypot(c[0], c[1]) < 0.75);
     }
+
+    @Test public void qualityStatsSeeBlurAndClipping() {
+        int w = 90, h = 90;
+        int[] px = new int[w*h];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                boolean sharpCell = x >= 30 && x < 60 && y >= 30 && y < 60;
+                int v = sharpCell ? ((x+y)%4 < 2 ? 40 : 200) : 120 + (int)(20*Math.sin((x+y)/6.0));
+                if( x < 5 )
+                    v = 255;
+                px[y*w+x] = 0xFF000000|(v<<16)|(v<<8)|v;
+            }
+        QualityStats q = QualityStats.of(px, w, h);
+        assertTrue(q.sharpness[4] > q.sharpness[0]);
+        assertTrue(q.centreToEdge < 1.0);
+        assertTrue(q.highlightClip > 4.0);
+        assertEquals(w*h, q.pixels);
+    }
+
+    /** A camera curve that is not sRGB: a softer shoulder, like a phone JPEG. */
+    private static double cameraCurve(double lin) {
+        double e = lin <= 0.0031308 ? 12.92*lin : 1.055*Math.pow(lin, 1/2.4)-0.055;
+        e = Math.min(1.0, Math.max(0.0, e));
+        return Math.pow(e, 0.8)*(1.15 - 0.15*e);
+    }
+
+    private static double inverseCamera(double v) {
+        double lo = 0, hi = 1;
+        for(int k=0;k<60;k++) {
+            double mid = (lo+hi)/2;
+            if( cameraCurve(mid) < v ) lo = mid; else hi = mid;
+        }
+        return lo;
+    }
+
+    @Test public void responseCurveLearnsCameraCurveFromSeries() {
+        int w = 160, h = 120;
+        java.util.Random rnd = new java.util.Random(4);
+        double[] scene = new double[w*h];
+        for(int i=0;i<scene.length;i++) {
+            int x = i%w, y = i/w;
+            scene[i] = 0.002*Math.pow(300, x/(double)w) * (0.6 + 0.4*Math.sin(y/5.0)) * (0.8 + 0.4*rnd.nextDouble());
+        }
+        double[] evs = {-3, -1.5, 0, 1.5, 3};
+        java.util.List<int[]> frames = new java.util.ArrayList<>();
+        double[] known = new double[evs.length];
+        for(int f=0;f<evs.length;f++) {
+            known[f] = Math.pow(2, evs[f]);
+            int[] px = new int[w*h];
+            for(int i=0;i<px.length;i++) {
+                int v = (int)Math.round(255*cameraCurve(Math.min(1.0, scene[i]*known[f])));
+                px[i] = 0xFF000000|(v<<16)|(v<<8)|v;
+            }
+            frames.add(px);
+        }
+        float[] g = ResponseCurve.learn(frames, w, h, new int[5], new int[5], known);
+        assertNotNull(g);
+        double truth = inverseCamera(200/255.0)/inverseCamera(100/255.0);
+        double learned = g[200]/(double)g[100];
+        double srgb = ZoneMeter.toLinear(200/255.0)/ZoneMeter.toLinear(100/255.0);
+        assertEquals(truth, learned, truth*0.1);
+        assertTrue(Math.abs(learned-truth) < Math.abs(srgb-truth));
+        HdrMerge.Plan p = HdrMerge.plan(frames, w, h, false, false, known);
+        assertTrue(p.learnedCurve());
+        assertEquals("-3 / -1.5 / 0 / +1.5 / +3", MergeInfo.steps(MergeInfo.evs(p)));
+    }
+
+    @Test public void fineAlignFindsFractionOfPixel() {
+        int w = 200, h = 160;
+        byte[] ref = new byte[w*h], frame = new byte[w*h];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                ref[y*w+x] = (byte)(128 + 100*Math.sin(x/4.0)*Math.cos(y/5.0));
+                double sx = x - 2.4, sy = y + 1.25; // frame point (x+2.4, y-1.25) shows reference (x, y)
+                frame[y*w+x] = (byte)(128 + 100*Math.sin(sx/4.0)*Math.cos(sy/5.0));
+            }
+        FineAlign.Patches p = FineAlign.choose(ref, w, h, 8);
+        int[] t = new int[256];
+        for(int i=0;i<256;i++)
+            t[i] = i;
+        int[] f = FineAlign.refine(ref, frame, w, h, p, t, 0, 0, 6);
+        assertEquals(1, f[2]);
+        assertEquals(2.4, f[0] + f[3]/16.0, 0.25);
+        assertEquals(-1.25, f[1] + f[4]/16.0, 0.25);
+    }
 }

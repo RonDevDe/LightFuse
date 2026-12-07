@@ -81,6 +81,31 @@ public final class ToneOps {
             }
             else
                 base = null;
+            if( local(op) )
+                calibrate(small, w, h);
+        }
+
+        /**
+         * Brightness of the local methods: their area compression leaves the picture darker
+         * than the phone's own HDR. The middle grey of the result is brought to about 0.45
+         * (display value), within 0.8 to 3 times (0.5.2).
+         */
+        float localGain = 1f;
+
+        private void calibrate(float[] small, int w, int h) {
+            for(int round=0;round<2;round++) {
+                Mapper m = new Mapper(this, w, h);
+                float[] row = new float[w*3], out = new float[w*3], luma = new float[w*h];
+                for(int y=0;y<h;y++) {
+                    System.arraycopy(small, y*w*3, row, 0, row.length);
+                    m.row(row, y, out);
+                    for(int x=0;x<w;x++)
+                        luma[y*w+x] = LR*out[x*3] + LG*out[x*3+1] + LB*out[x*3+2];
+                }
+                Arrays.sort(luma);
+                float median = Math.max(0.02f, luma[luma.length/2]);
+                localGain = Math.max(0.8f, Math.min(3f, localGain*(float)Math.pow(0.45f/median, 2.2)));
+            }
         }
 
         float normal(float luma) {
@@ -149,13 +174,13 @@ public final class ToneOps {
                         // areas come up. CLEAR keeps more area contrast and strengthens the detail.
                         float range = s.op == SHADOWS ? 1.2f : s.op == CLEAR ? 2.0f : 1.7f;
                         float gain = s.op == SHADOWS ? 1.15f : s.op == CLEAR ? 1.5f : 1.25f;
-                        float sat = s.op == SHADOWS ? 0.8f : 0.75f;
+                        float sat = s.op == SHADOWS ? 0.8f : s.op == CLEAR ? 0.9f : 0.75f; // Clear keeps more colour, like HDR+
                         float n = s.normal(l);
                         float area = Math.max(0f, Math.min(1f, rowA[x]*n + rowB[x]));
                         float detail = (n-area)*s.logRange;
                         float log = area*s.logRange;
                         float target = Math.min(1f, range/s.logRange);
-                        float d = (float)Math.pow(10.0, log*target - target*s.logRange + gain*detail);
+                        float d = s.localGain*(float)Math.pow(10.0, log*target - target*s.logRange + gain*detail);
                         ro = d*(float)Math.pow(r/l, sat);
                         go = d*(float)Math.pow(g/l, sat);
                         bo = d*(float)Math.pow(b/l, sat);
