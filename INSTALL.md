@@ -1,8 +1,12 @@
-# Installation und Test LightFuse HDR Camera 0.5.5
+# Installation und Test LightFuse HDR Camera 0.5.6
 
 Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-0.5.5 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 12).
+0.5.6 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 13).
+
+**Neu in 0.5.6:** keine Funktionsänderung. F-Droid-Metadaten (`fastlane/`), aktualisierte `LICENSES.md`, README für Besucher, RAW-Hinweis korrigiert („Beim Zusammenführen werden sie mitgenutzt“), Schlüsseldateien in `.gitignore`.
+
+**Neu in 0.5.5:**
 
 **Neu in 0.5.5:**
 - Der Nachtmodus heißt jetzt **Twilight** (Mehrfachaufnahme mit Ankerpunkten für Dämmerung und Restlicht) und ist eine **Testfunktion**.
@@ -46,8 +50,8 @@ Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 ## Bauen
 
 ```bash
-unzip LightFuse-0.5.5-source.zip
-cd lightfuse-0.5.5
+unzip LightFuse-0.5.6-source.zip
+cd lightfuse-0.5.6
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -59,7 +63,7 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.5.5.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.6.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
 
 ### Bauen, prüfen und abliefern in einem Lauf
 
@@ -68,7 +72,7 @@ Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version au
 ```bash
 ./scripts/android/build-and-deliver.sh
 # Ziel und Telegram nach Bedarf:
-LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-5 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-6 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
 ```
 
 Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.

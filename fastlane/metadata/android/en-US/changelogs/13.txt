@@ -1,0 +1,5 @@
+First release for F-Droid.
+- Night mode is now called Twilight and is a test feature (Settings › Developer options).
+- Tile-based alignment corrects rotation and perspective.
+- RAW+JPEG with up to 3 RAW frames.
+- Store texts, licence overview and corrected RAW hint.

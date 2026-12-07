@@ -1,0 +1,1 @@
+HDR camera with its own merger, exposure brackets and image comparison

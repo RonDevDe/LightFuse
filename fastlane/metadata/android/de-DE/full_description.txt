@@ -1,0 +1,27 @@
+<p>LightFuse nimmt Belichtungsreihen auf und fügt sie auf dem Handy zu einem HDR-Bild zusammen – ohne Cloud, ohne Konto, ohne Werbung und ohne Google-Dienste.</p>
+
+<p><b>Aufnahme</b></p>
+<ul>
+<li>HDR-Reihen mit 3, 5 oder 7 Bildern; aus der Hand höchstens 1/4 s je Bild</li>
+<li>Drei Messzonen für Lichter, Mitten und Schatten, frei verschiebbar oder automatisch gesetzt</li>
+<li>Optional RAW (DNG) zusätzlich zu JPEG</li>
+<li>Foto- und Videomodus, alle Rückkameras und Zoomstufen</li>
+</ul>
+
+<p><b>Zusammenführen</b></p>
+<ul>
+<li>Eigener Merger mit Ausrichtung in Kacheln: gleicht Verschiebung, Drehung und Perspektive aus</li>
+<li>Tonwertverfahren Natürlich, Filmisch, Hell, Details, Schatten, Klar und Nacht</li>
+<li>Serienprüfung: Merge-Vorschau, Überlagerung und rote Abweichungsflächen zeigen Bewegung; Automatik wählt die besten Bilder</li>
+</ul>
+
+<p><b>Galerie und Bearbeiten</b></p>
+<ul>
+<li>Galerie mit Ordnern, Favoriten und Karte (OpenStreetMap, nur wenn eingeschaltet)</li>
+<li>Fotoansicht mit Bildvergleich (mit und ohne Filter), Histogramm, Schärfe in 9 Bereichen und Metadaten</li>
+<li>Filter und Regler für Wärme, Kontrast und Sättigung, Varianten speichern</li>
+</ul>
+
+<p><b>Testfunktion Twilight</b>: Mehrfachaufnahme mit Ankerpunkten für Dämmerung und Restlicht. Standardmäßig aus, einschalten unter Einstellungen › Entwickleroptionen.</p>
+
+<p>LightFuse befindet sich in der Testphase (Version 0.x). Die Kamerasteuerung beruht auf Open Camera von Mark Harman. Lizenz: GPL-3.0-or-later.</p>

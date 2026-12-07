@@ -174,7 +174,7 @@
     <string name="ob_pref_double">Zwei Fotos je Belichtung (3×2)</string>
     <string name="ob_pref_double_summary">Sechs statt drei Bilder, damit du die ruhigeren auswählen kannst.</string>
     <string name="ob_pref_raw">RAW zusätzlich speichern</string>
-    <string name="ob_pref_raw_hint">DNG-Dateien neben den JPEG-Originalen. Sie werden noch nicht zusammengeführt.</string>
+    <string name="ob_pref_raw_hint">DNG-Dateien neben den JPEG-Originalen. Beim Zusammenführen werden sie mitgenutzt.</string>
     <string name="ob_pref_keep">Originalbilder speichern</string>
     <string name="ob_pref_keep_hint">Originale liegen im Unterordner Originale. Wenn aus, werden sie gelöscht, sobald ein fertiges Bild gespeichert ist und du abschließt oder ein neues Foto machst.</string>
     <string name="ob_pref_edit_after">Nach einem Foto die Filter öffnen</string>

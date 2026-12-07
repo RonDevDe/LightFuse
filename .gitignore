@@ -27,3 +27,8 @@ uninstall.bat
 .gradle/
 build/
 local.properties
+
+# Signierschlüssel nie einchecken
+*.jks
+*.keystore
+*.p12

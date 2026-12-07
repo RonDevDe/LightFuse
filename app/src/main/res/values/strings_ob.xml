@@ -174,7 +174,7 @@
     <string name="ob_pref_double">Two photos per exposure (3×2)</string>
     <string name="ob_pref_double_summary">Six pictures instead of three, so you can choose the steadier ones.</string>
     <string name="ob_pref_raw">Also save RAW</string>
-    <string name="ob_pref_raw_hint">DNG files beside the JPEG originals. They are not merged yet.</string>
+    <string name="ob_pref_raw_hint">DNG files beside the JPEG originals. They are used when merging.</string>
     <string name="ob_pref_keep">Keep original pictures</string>
     <string name="ob_pref_keep_hint">Originals are stored in the subfolder Originale. If off, they are deleted once a finished picture is saved and you finish or take a new photo.</string>
     <string name="ob_pref_edit_after">Open filters after a photo</string>

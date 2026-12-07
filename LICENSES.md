@@ -1,49 +1,43 @@
-# Lizenzübersicht
+# Lizenzen und Fremdkomponenten
 
-Stand: Version 0.5.0
+Stand: LightFuse 0.5.6, 7. Dezember 2026. Die ganze App steht unter **GPL-3.0-or-later** (`gpl-3.0.txt`).
 
 ## In der App enthalten
 
-| Baustein | Lizenz | Herkunft |
+| Komponente | Version | Owner / Hersteller | Lizenz | Quellen |
+|---|---|---|---|---|
+| LightFuse-Code (`org.openbracket.app`, `org.openbracket.core`) | 0.5.6 | RonDevDe (Projekt LightFuse) | GPL-3.0-or-later | https://github.com/RonDevDe/LightFuse |
+| Open Camera: `cameracontroller`, `preview`, `HDRProcessor`, `JavaImageFunctions`, `JavaImageProcessing` und Hilfsklassen (23 Dateien, 4 davon angepasst, siehe `NOTICE.md`) | 1.55 (Stand 28.11.2025) | Mark Harman und Mitwirkende | GPL-3.0-or-later | https://sourceforge.net/p/opencamera/code (verwendet: Spiegel https://github.com/druvx13/opencamera, Commit 1815ee7) |
+| Übersetzungen aus Open Camera | 1.55 | Übersetzer von Open Camera | GPL-3.0-or-later | wie oben |
+| AndroidX AppCompat, Legacy Support v4, ExifInterface und ihre Abhängigkeiten | 1.7.1 / 1.0.0 / 1.4.1 | Google LLC / Android Open Source Project | Apache-2.0 (`androidx_LICENSE-2.0.txt`) | https://android.googlesource.com/platform/frameworks/support |
+| Kotlin-Standardbibliothek, kotlinx-coroutines (über AndroidX) | BOM 1.9.0 | JetBrains s.r.o. und Mitwirkende | Apache-2.0 | https://github.com/JetBrains/kotlin, https://github.com/Kotlin/kotlinx.coroutines |
+| App-Symbol, Layouts, Texte | 0.5.6 | Projekt LightFuse | GPL-3.0-or-later | dieses Repository |
+
+Grafiken und Töne von Open Camera sind seit 0.2.1 entfernt.
+
+## Zur Laufzeit genutzt
+
+| Dienst | Owner | Bedingung |
 |---|---|---|
-| LightFuse-Code | GPL-3.0-or-later | dieses Projekt |
-| Kamerasteuerung und HDR-Verarbeitung aus Open Camera 1.55 | GPL-3.0-or-later | Mark Harman |
-| AndroidX appcompat, legacy-support-v4, exifinterface und ihre Abhängigkeiten | Apache-2.0 | Google Maven, beim Bau geladen |
-| Kotlin-Standardbibliothek (Abhängigkeit von AndroidX) | Apache-2.0 | Maven Central, beim Bau geladen |
+| OpenStreetMap-Kartenkacheln (nur wenn die Karte eingeschaltet ist) | OpenStreetMap Foundation / OpenStreetMap-Mitwirkende | Daten unter ODbL, Namensnennung „© OpenStreetMap-Mitwirkende“ (auf der Karte sichtbar), Tile Usage Policy der OSMF |
 
-Apache-2.0 ist mit GPLv3 vereinbar, das Gesamtwerk steht unter GPLv3.
+## Nachgebaute Verfahren (kein fremder Quelltext)
 
-Die Abhängigkeiten lassen sich beim Bauen prüfen: `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`
-
-## Nicht enthalten, nur zur Laufzeit genutzt
-
-| Dienst | Bedingung |
-|---|---|
-| OpenStreetMap-Kartenkacheln | Daten © OpenStreetMap-Mitwirkende, ODbL. Die Quellenangabe steht sichtbar auf der Karte. Es gelten die Tile Usage Policy der OSM Foundation und deren Grenzen. Nur nach Einschalten durch die Nutzerin oder den Nutzer. |
-
-## Nur zum Bauen
-
-| Werkzeug | Lizenz |
-|---|---|
-| Gradle und Gradle Wrapper | Apache-2.0 |
-| Android Gradle Plugin | Apache-2.0 |
-| Eclipse Temurin 21 | GPLv2 mit Classpath Exception |
-| Android-SDK-Werkzeuge | Lizenzbedingungen von Google, werden bei `--setup` bestätigt; nicht Teil der App |
-
-## Aus Open Camera noch enthalten (Stand 0.2.1)
-
-| Teil | Umfang | Lizenz |
+| Verfahren | Autoren | Veröffentlichung |
 |---|---|---|
-| Kamerasteuerung `cameracontroller` | 8 Dateien, 12.859 Zeilen | GPL-3.0-or-later |
-| Vorschau `preview` samt `camerasurface` | 9 Dateien, 10.911 Zeilen | GPL-3.0-or-later |
-| HDR-Verarbeitung und Hilfsklassen | 6 Dateien, 7.617 Zeilen | GPL-3.0-or-later |
-| Texte | rund 50 Einträge in 24 Sprachen | GPL-3.0-or-later |
-| Grafiken, Töne, Layouts bis auf das Toast-Layout | entfernt | - |
+| Antwortkurve aus Belichtungsreihen | Debevec, Malik; Robertson, Borman, Stevenson | 1997; 1999 |
+| Tonwertverfahren | Reinhard et al.; Drago et al.; Durand, Dorsey; Narkowicz (ACES-Näherung) | 2002–2005; 2016 |
+| Demosaicing der RAW-Dateien | Malvar, He, Cutler (Microsoft Research) | 2004; US-Patent 7,502,505 |
+| RAW-Farbumrechnung | Dave Coffin (dcraw) | Vorgehen, kein dcraw-Code |
+| Kantenerhaltende Glättung | He, Sun, Tang (Guided Filter) | 2010 |
+| Kachel-Ausrichtung, robuster Merge | Hasinoff et al. (HDR+) | 2016 |
+| Belichtung nach Szene (Twilight) | Liba et al. (Night Sight) | 2019 |
+| Reflexsuche | Dai et al. | CVPR 2023 |
 
-Die früher mitgelieferten Icons standen teils unter CC BY 3.0 und CC BY-SA 3.0. Sie sind seit 0.2.1 entfernt.
+## Nur zum Bauen und Testen (nicht in der App)
 
-## Bewusst nicht verwendet
+Gradle (Apache-2.0), Android Gradle Plugin 8.7.3 (Apache-2.0), Android SDK (Android SDK License), Eclipse Temurin 21 (GPL-2.0 mit Classpath Exception), JUnit 4.13.2 (EPL-1.0), Hamcrest 1.3 (BSD-3-Clause).
 
-- Almalence OpenCamera: nur Entwicklungs-SDK, vertrauliche Header und fertige Bibliotheken ohne Quellen.
-- Daten und Bibliotheken mit noch ungeklärter Lizenz (HaldCLUT-Sammlung, BracketFlare, Newson-Körnung).
-- Google Play Services, Firebase, Werbung, Statistik.
+## Weitergabe
+
+Wer LightFuse oder Teile davon weitergibt, muss den vollständigen Quellcode mitliefern oder anbieten, `gpl-3.0.txt` und die Hinweise in `NOTICE.md` beilegen, Änderungen kennzeichnen und abgeleitete Werke wieder unter GPL-3.0 stellen. Die Apache-2.0-Bibliotheken verlangen zusätzlich ihren Lizenztext (`androidx_LICENSE-2.0.txt`).

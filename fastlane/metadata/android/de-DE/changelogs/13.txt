@@ -1,0 +1,5 @@
+Erste Version für F-Droid.
+- Nachtmodus heißt jetzt Twilight und ist eine Testfunktion (Einstellungen › Entwickleroptionen).
+- Ausrichtung in Kacheln gleicht Drehung und Perspektive aus.
+- RAW+JPEG mit bis zu 3 RAW-Bildern.
+- Store-Texte, Lizenzübersicht und korrigierter RAW-Hinweis.

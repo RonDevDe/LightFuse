@@ -1,0 +1,27 @@
+<p>LightFuse takes exposure brackets and merges them into an HDR picture on the phone – no cloud, no account, no ads and no Google services.</p>
+
+<p><b>Capture</b></p>
+<ul>
+<li>HDR brackets of 3, 5 or 7 frames; handheld at most 1/4 s per frame</li>
+<li>Three metering zones for highlights, mid-tones and shadows, movable or set automatically</li>
+<li>Optional RAW (DNG) in addition to JPEG</li>
+<li>Photo and video mode, all rear cameras and zoom levels</li>
+</ul>
+
+<p><b>Merging</b></p>
+<ul>
+<li>Own merger with tile-based alignment: corrects shift, rotation and perspective</li>
+<li>Tone methods Natural, Filmic, Bright, Details, Shadows, Clear and Night</li>
+<li>Series review: merge preview, overlay and red deviation areas show motion; automatic mode picks the best frames</li>
+</ul>
+
+<p><b>Gallery and editing</b></p>
+<ul>
+<li>Gallery with folders, favourites and map (OpenStreetMap, only when switched on)</li>
+<li>Photo view with image comparison (with and without filter), histogram, sharpness in 9 areas and metadata</li>
+<li>Filters and sliders for warmth, contrast and saturation, save variants</li>
+</ul>
+
+<p><b>Test feature Twilight</b>: multi-frame capture with anchor points for dusk and dim light. Off by default, switch it on in Settings › Developer options.</p>
+
+<p>LightFuse is in a test phase (version 0.x). The camera control is based on Open Camera by Mark Harman. Licence: GPL-3.0-or-later. The user interface is in German and English.</p>

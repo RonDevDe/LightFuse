@@ -1,0 +1,1 @@
+HDR-Kamera mit eigenem Merger, Belichtungsreihen und Bildvergleich

@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 28. November 2026, Version 0.5.5
+Stand: 7. Dezember 2026, Version 0.5.6
 
 ## Von dir entschieden
 
@@ -138,6 +138,13 @@ Stand: 28. November 2026, Version 0.5.5
 | 107 | Twilight ist eine Testfunktion: Schalter unter Einstellungen › Entwickleroptionen, standardmäßig aus. Aus: Modus in der Modusleiste und seine Einstellungen ausgeblendet, die Werte bleiben gespeichert; stand die App auf Twilight, wechselt sie auf Foto | Deine Vorgabe (0.5.5) |
 | 108 | Neue Serien bekommen `_TWILIGHT` statt `_NIGHT` im Dateinamen; ältere `_NIGHT`-Serien werden weiter erkannt, geprüft und zusammengeführt, auch wenn der Schalter aus ist | Name passend zum Modus, alte Serien bleiben nutzbar (0.5.5) |
 | 109 | Umbenannt sind nur die Texte des Modus (Modusleiste, Einstellungen, Bildbeschreibung, Hinweise). Das Tonverfahren und die Filterkategorie „Nacht“ heißen weiter so, weil sie einen Bildlook beschreiben und auch für HDR nutzbar sind; intern bleibt der Schlüssel `night` | Keine Einstellungen gehen beim Update verloren (0.5.5) |
+| 110 | Quellcode liegt auf GitHub unter RonDevDe/LightFuse (zunächst privat), Verlauf 0.4.0 bis 0.5.5 als einzelne Versionen mit Tags; Commits mit der anonymen noreply-Adresse | Dein Wunsch; keine private E-Mail im Verlauf (0.5.6) |
+| 111 | F-Droid-Metadaten im Fastlane-Format: Titel, Kurz- und Langbeschreibung Deutsch und Englisch, Symbol 512 px aus dem App-Symbol, 5 Bildschirmfotos aus deinen Aufnahmen vom 14., 28. Nov. und 7. Dez. (Statusleisten entfernt, Galerie auf die Baumbilder zugeschnitten) | Von dir freigegeben, Baumbilder ausdrücklich gewünscht (0.5.6) |
+| 112 | Kurzbeschreibung „HDR-Kamera mit eigenem Merger, Belichtungsreihen und Bildvergleich“ | Mein Vorschlag, mit „erstelle alles“ übernommen; jederzeit änderbar (0.5.6) |
+| 113 | AppCompat und Legacy Support bleiben vorerst eingebunden | Ohne Android-SDK in dieser Umgebung nicht prüfbar; Entfernen als eigener Schritt mit Testbau (0.5.6) |
+| 114 | 0.5.6 ändert keinen Java-Code: nur Texte, Lizenzübersicht, README, Store-Daten, `.gitignore` | Kein Kompilierrisiko vor der F-Droid-Anmeldung; Knopf-Umbruch „Bearbeiten“ und Randstreifen bei Twilight folgen in 0.5.7 (0.5.6) |
+| 115 | F-Droid-Kategorien Graphics und Multimedia, Updates automatisch über neue Tags (`UpdateCheckMode: Tags`) | Üblich für Kamera-Apps (0.5.6) |
+| 116 | Der Name des weiteren Projekts wird aus README und INSTALL entfernt, auch rückwirkend in allen Versionen ab 0.4.0; die Versionsgeschichte wurde dafür neu geschrieben und erzwungen hochgeladen | Dein Wunsch: das Projekt wird zum Release nur angedeutet (0.5.6) |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2
