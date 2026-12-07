@@ -882,28 +882,77 @@ public class CoreTest {
         assertEquals(0.002f, deep[1], 0.0006f);
     }
 
-    @Test public void nightViewAveragesAndLifts() {
-        int w = 40, h = 30, n = w*h;
-        java.util.Random rnd = new java.util.Random(5);
-        NightView v = new NightView();
-        int[] out = null;
-        for(int f=0;f<6;f++) {
-            int[] px = new int[n];
-            for(int i=0;i<n;i++) {
-                int l = Math.max(0, Math.min(255, 12 + (int)Math.round(rnd.nextGaussian()*6)));
-                px[i] = 0xFF000000 | (l<<16) | (l<<8) | l;
-            }
-            out = v.update(px, w, h);
-        }
-        double mean = 0, var = 0;
-        for(int p : out)
-            mean += (p>>8)&255;
-        mean /= n;
-        for(int p : out)
-            var += Math.pow(((p>>8)&255) - mean, 2);
-        double sd = Math.sqrt(var/n);
-        assertTrue("brighter: " + mean, mean > 70 && mean < 130);
-        assertTrue("grain lower than a plain gain of " + v.gain() + ": " + sd, sd < 6*v.gain()*0.75);
+    @Test public void nightViewGainAndSceneFactor() {
+        assertEquals(1f, NightView.viewGain(120), 0f);
+        assertEquals(3f, NightView.viewGain(30), 0.01f);
+        assertEquals(4f, NightView.viewGain(5), 0f);
+        assertEquals(1f, NightView.sceneFactor(60), 0f);
+        assertEquals(4f, NightView.sceneFactor(10), 0f); // lamp metered: two stops more for the scene
+        float f = NightView.sceneFactor(30);
+        assertTrue("factor " + f, f > 1.8f && f < 2.6f);
         assertEquals(12, NightView.median(new int[]{10, 12, 50}));
+    }
+
+    @Test public void warpAlignFindsTurnAndShift() {
+        int w = 1200, h = 900;
+        java.util.Random rnd = new java.util.Random(11);
+        // texture of soft blobs
+        float[] tex = new float[w*h];
+        for(int k=0;k<1500;k++) {
+            int cx = rnd.nextInt(w), cy = rnd.nextInt(h), r = 4 + rnd.nextInt(14);
+            float v = 40 + rnd.nextInt(180);
+            for(int y=Math.max(0, cy-r);y<Math.min(h, cy+r);y++)
+                for(int x=Math.max(0, cx-r);x<Math.min(w, cx+r);x++)
+                    if( (x-cx)*(x-cx)+(y-cy)*(y-cy) < r*r )
+                        tex[y*w+x] = v;
+        }
+        byte[] ref = new byte[w*h], frame = new byte[w*h];
+        int[] frameArgb = new int[w*h];
+        double angle = Math.toRadians(0.8), ca = Math.cos(angle), sa = Math.sin(angle);
+        // frame point = turned reference point plus a shift of (-12, 37)
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++)
+                ref[y*w+x] = (byte)Math.round(tex[y*w+x]);
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                // inverse: which reference point lands at frame (x, y)
+                double dx = x+12 - w/2.0, dy = y-37 - h/2.0;
+                double rx = ca*dx + sa*dy + w/2.0, ry = -sa*dx + ca*dy + h/2.0;
+                int ix = (int)Math.round(rx), iy = (int)Math.round(ry);
+                int v = ix >= 0 && iy >= 0 && ix < w && iy < h ? Math.round(tex[iy*w+ix]) : 0;
+                frame[y*w+x] = (byte)v;
+                frameArgb[y*w+x] = 0xFF000000 | (v<<16) | (v<<8) | v;
+            }
+        int[] table = FineAlign.exposureTable(1f);
+        WarpAlign.Field f = WarpAlign.measure(ref, frame, w, h, table, -12, 37, 64);
+        WarpAlign.Warp warp = WarpAlign.fit(f, w, h, -12, 37);
+        assertTrue("tiles " + warp.used + "/" + warp.tiles, warp.used > 50);
+        assertTrue(warp.bent());
+        // at the corners the motion differs from the centre by the turn: about 0.8 degrees of 750 pixels
+        assertTrue("bend " + warp.bend(w, h), warp.bend(w, h) > 5 && warp.bend(w, h) < 15);
+        for(double[] p : new double[][]{{100, 100}, {1100, 100}, {100, 800}, {1100, 800}, {600, 450}}) {
+            double dx = p[0]-w/2.0, dy = p[1]-h/2.0;
+            double fx = ca*dx - sa*dy + w/2.0 - 12, fy = sa*dx + ca*dy + h/2.0 + 37;
+            assertEquals(fx, p[0] + warp.dx(p[0], p[1]), 1.0);
+            assertEquals(fy, p[1] + warp.dy(p[0], p[1]), 1.0);
+        }
+        int[] row = new int[w];
+        float[] keep = new float[w];
+        WarpAlign.row(frameArgb, w, h, warp, 450, row, keep);
+        int diff = 0, n = 0;
+        for(int x=100;x<w-100;x++) {
+            diff += Math.abs(((row[x]>>8)&255) - (ref[450*w+x]&255));
+            n++;
+        }
+        assertTrue("mean difference " + diff/(double)n, diff/(double)n < 12);
+        // the plain shift leaves the corners far off: the warp is needed
+        assertEquals(1f, keep[600], 0f);
+    }
+
+    @Test public void robustKeepsNoiseAndDropsMotion() {
+        assertEquals(1f, Robust.weight(0.2f, 0.22f, 1f), 0f); // noise
+        assertEquals(0f, Robust.weight(0.2f, 0.6f, 1f), 0f); // a car passing
+        assertEquals(1f, Robust.weight(0.002f, 0.012f, 16f), 0f); // dark frame lifted 4 stops: more tolerance
+        assertTrue(Robust.weight(0.3f, 0.42f, 1f) > 0f && Robust.weight(0.3f, 0.42f, 1f) < 1f);
     }
 }

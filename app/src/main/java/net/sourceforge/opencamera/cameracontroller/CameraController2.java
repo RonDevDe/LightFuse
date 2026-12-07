@@ -4888,6 +4888,14 @@ public class CameraController2 extends CameraController {
         this.bracket_max_exposure_time = ns;
     }
 
+    // LightFuse: factor on the metered light of a night series, from the viewfinder picture (1 = as metered)
+    private volatile double night_light_scale = 1.0;
+
+    @Override
+    public void setNightLightScale(double scale) {
+        this.night_light_scale = Math.max(0.25, Math.min(8.0, scale));
+    }
+
     // LightFuse: which frames of a night series also give a RAW image, null for all
     private volatile boolean [] night_raw_mask;
     private int night_raw_count;
@@ -7570,10 +7578,11 @@ public class CameraController2 extends CameraController {
                 if( night_max_exposure_time > 0 && iso_range != null && stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY) != null ) {
                     // LightFuse night: same brightness with longer time and lower ISO, up to the allowed time
                     int metered_iso = stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY);
-                    double light = (double)metered_iso*base_exposure_time;
+                    double light = (double)metered_iso*base_exposure_time*night_light_scale;
                     long time = Math.min(night_max_exposure_time, max_exposure_time);
                     int night_iso = (int)Math.ceil(light/Math.max(1L, time));
-                    night_iso = Math.max(iso_range.getLower(), Math.min(metered_iso, night_iso));
+                    // with the scene factor the ISO may rise above the metered one, otherwise it only falls
+                    night_iso = Math.max(iso_range.getLower(), Math.min(iso_range.getUpper(), night_iso));
                     base_exposure_time = Math.min(max_exposure_time, (long)(light/night_iso));
                     stillBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, night_iso);
                     stillBuilder.set(CaptureRequest.SENSOR_FRAME_DURATION, base_exposure_time);
@@ -7588,6 +7597,16 @@ public class CameraController2 extends CameraController {
                 long series_limit = night_max_exposure_time > 0 ? night_max_exposure_time : bracket_max_exposure_time;
                 boolean night_series = series_limit > 0 && night_evs != null && night_evs.length == expo_bracketing_n_images
                         && iso_range != null && stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY) != null;
+                Integer kept_af_mode = null;
+                Float kept_focus = null;
+                if( night_series && night_max_exposure_time > 0 && capture_result_has_focus_distance && minimum_focus_distance > 0.0f ) {
+                    // LightFuse night: the lens stays where it is for the whole series. In the dark the
+                    // continuous focus kept searching between the frames and single frames came out blurred.
+                    kept_af_mode = stillBuilder.get(CaptureRequest.CONTROL_AF_MODE);
+                    kept_focus = stillBuilder.get(CaptureRequest.LENS_FOCUS_DISTANCE);
+                    stillBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+                    stillBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, capture_result_focus_distance);
+                }
                 if( night_series ) {
                     int night_iso = stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY);
                     double light = (double)night_iso*base_exposure_time;
@@ -7623,6 +7642,10 @@ public class CameraController2 extends CameraController {
                     }
                     if( has_raw_target )
                         stillBuilder.addTarget(imageReaderRaw.getSurface());
+                    if( kept_af_mode != null ) {
+                        stillBuilder.set(CaptureRequest.CONTROL_AF_MODE, kept_af_mode);
+                        stillBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, kept_focus);
+                    }
                     n_half_images = 0;
                 }
                 if( !night_series ) {

@@ -303,6 +303,7 @@ public final class ReviewActivity extends Activity {
 
     /** The shifts the night control points measured for these frames, as share of the width. */
     private MergeRecipe tracked(MergeRecipe t, List<Integer> picks) {
+        t.robust = night(); // HDR stays as it is, its steps are far apart
         NightLog.Entry e = NightLog.entry(this, base);
         if( e == null || picks == null ) {
             t.tracked = null;
@@ -689,7 +690,7 @@ public final class ReviewActivity extends Activity {
                     }
                     else if( rawCount > 0 ) {
                         try {
-                            res = Merger.mixedFull(app, picks, found, t);
+                            res = Merger.mixedFull(app, picks, found, tracked(t, pickIndex));
                             fromRaw = rawCount;
                         }
                         catch(IOException e) { // for example RAW and JPEG of different size: JPEG only

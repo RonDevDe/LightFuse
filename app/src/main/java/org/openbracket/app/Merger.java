@@ -17,6 +17,8 @@ import org.openbracket.core.NightDenoise;
 import org.openbracket.core.MergeRecipe;
 import org.openbracket.core.SuperHdr;
 import org.openbracket.core.ToneOps;
+import org.openbracket.core.Robust;
+import org.openbracket.core.WarpAlign;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -185,6 +187,69 @@ final class Merger {
         return Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
     }
 
+    /** Tile size for the local alignment: about 30 tiles across, at least 64 pixels. */
+    private static int tile(int width) {
+        return Math.max(64, Math.min(192, width/30));
+    }
+
+    /** Local alignment in tiles around the global offset gx, gy, the tile rows shared by the threads. */
+    private static WarpAlign.Warp measureWarp(ExecutorService pool, int threads, byte[] ref, byte[] frame, int w, int h, int[] table,
+                                              int gx, int gy) throws IOException {
+        WarpAlign.Field f = new WarpAlign.Field();
+        int t = tile(w), n = WarpAlign.tileRows(h, t);
+        rows(pool, threads, n, (from, to) -> WarpAlign.measureRows(ref, frame, w, h, table, gx, gy, t, from, to, f));
+        return WarpAlign.fit(f, w, h, gx, gy);
+    }
+
+    /** Worth warping: the tiles agree on a motion that differs from a plain shift by half a pixel or more. */
+    private static boolean useWarp(WarpAlign.Warp warp, int w, int h) {
+        return warp != null && warp.bent() && warp.bend(w, h) >= 0.5;
+    }
+
+    /**
+     * Adds a JPEG frame: shifted as before, or through the warp when one is given. With refLuma
+     * (only together with a warp, so the row already lies like the reference) every pixel is
+     * checked against the reference (Robust); null for the reference and for HDR.
+     */
+    private static void addJpeg(ExecutorService pool, int threads, HdrMerge.Accumulator acc, HdrMerge.Plan plan, int current, Bitmap b,
+                                int width, int height, WarpAlign.Warp warp, byte[] refLuma) throws IOException {
+        final float share = acc.rowShare(current);
+        final float[] linear = plan.linear();
+        final float gain = plan.gain(current);
+        final int[] all;
+        if( warp != null ) {
+            all = new int[width*height];
+            b.getPixels(all, 0, width, 0, 0, width, height);
+        }
+        else
+            all = null;
+        rows(pool, threads, height, (from, to) -> {
+            HdrMerge.Accumulator.Worker w = acc.worker();
+            int[] row = new int[width], row2 = share > 0f && all == null ? new int[width] : null;
+            float[] keep = all != null || refLuma != null ? new float[width] : null, check = refLuma != null ? new float[width] : null;
+            for(int y=from;y<to;y++) {
+                if( all != null )
+                    WarpAlign.row(all, width, height, warp, y, row, keep);
+                else {
+                    b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
+                    if( row2 != null ) { // alignment finer than a pixel: part of the next row
+                        b.getPixels(row2, 0, width, 0, acc.sourceRow2(current, y), width, 1);
+                        for(int x=0;x<width;x++)
+                            row[x] = HdrMerge.lerp(row[x], row2[x], share);
+                    }
+                    if( keep != null )
+                        java.util.Arrays.fill(keep, 1f);
+                }
+                if( check != null && all != null ) {
+                    Robust.jpegRow(refLuma, width, y, row, linear, gain, check);
+                    for(int x=0;x<width;x++)
+                        keep[x] *= check[x];
+                }
+                w.add(current, row, y, keep);
+            }
+        });
+    }
+
     /** Frames go through one after the other, the reference first, so the memory stays the same for a longer series. */
     private static Result renderOwn(HdrMerge.Plan plan, Frames frames, int width, int height, FloatBuffer store, MergeRecipe r,
                                     List<int[]> small, int smallWidth, int smallHeight) throws IOException {
@@ -207,26 +272,21 @@ final class Merger {
                     patches = FineAlign.choose(refLuma, width, height, range+2);
                     plan.setFine(frame, 0, 0, true);
                 }
-                else {
-                    int[] f = FineAlign.refine(refLuma, luma(b), width, height, patches, FineAlign.exposureTable(plan.gain(frame)),
+                WarpAlign.Warp warp = null;
+                byte[] frameLuma = frame == plan.reference ? refLuma : luma(b);
+                if( frame != plan.reference ) {
+                    int[] table = FineAlign.exposureTable(plan.gain(frame));
+                    int[] f = FineAlign.refine(refLuma, frameLuma, width, height, patches, table,
                             plan.coarseX(frame, width), plan.coarseY(frame, height), range);
-                    plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
+                    warp = measureWarp(pool, threads, refLuma, frameLuma, width, height, table, f[0], f[1]);
+                    if( !useWarp(warp, width, height) ) // night: the plain shift as warp, so every pixel can be checked
+                        warp = r.robust ? WarpAlign.Warp.shift(f[0] + f[3]/16.0, f[1] + f[4]/16.0) : null;
+                    if( warp != null )
+                        plan.setFine(frame, 0, 0, 0f, 0f, f[2] == 1 || warp.bent()); // the warp carries the whole motion
+                    else
+                        plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
                 }
-                final int current = frame;
-                final float share = acc.rowShare(current);
-                rows(pool, threads, height, (from, to) -> {
-                    HdrMerge.Accumulator.Worker w = acc.worker();
-                    int[] row = new int[width], row2 = share > 0f ? new int[width] : null;
-                    for(int y=from;y<to;y++) {
-                        b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
-                        if( row2 != null ) { // alignment finer than a pixel: part of the next row
-                            b.getPixels(row2, 0, width, 0, acc.sourceRow2(current, y), width, 1);
-                            for(int x=0;x<width;x++)
-                                row[x] = HdrMerge.lerp(row[x], row2[x], share);
-                        }
-                        w.add(current, row, y);
-                    }
-                });
+                addJpeg(pool, threads, acc, plan, frame, b, width, height, warp, r.robust && warp != null ? refLuma : null);
                 frames.done(b);
             }
             return finish(pool, threads, acc, plan, width, height, r, small, smallWidth, smallHeight, tones);
@@ -486,22 +546,33 @@ final class Merger {
                         patches = FineAlign.choose(refHalf, hw, hh, range+2);
                         plan.setFine(frame, 0, 0, true);
                     }
-                    else {
-                        int[] f = FineAlign.refine(refHalf, half, hw, hh, patches, FineAlign.exposureTable(plan.gain(frame)),
+                    WarpAlign.Warp warp = null;
+                    if( frame != plan.reference ) {
+                        int[] table = FineAlign.exposureTable(plan.gain(frame));
+                        int[] f = FineAlign.refine(refHalf, half, hw, hh, patches, table,
                                 plan.coarseX(frame, hw), plan.coarseY(frame, hh), range);
-                        // measured at half size: twice the shift, the rest as fraction of a pixel
-                        float tx = 2f*(f[0] + f[3]/16f), ty = 2f*(f[1] + f[4]/16f);
-                        int ix = Math.round(tx), iy = Math.round(ty);
-                        plan.setFine(frame, ix, iy, tx-ix, ty-iy, f[2] == 1);
+                        // tiles at half size, the motion then doubled for the full size
+                        WarpAlign.Warp local = measureWarp(pool, threads, refHalf, half, hw, hh, table, f[0], f[1]);
+                        if( useWarp(local, hw, hh) )
+                            warp = local.scaled(2);
+                        else if( r.robust )
+                            warp = WarpAlign.Warp.shift(2*(f[0] + f[3]/16.0), 2*(f[1] + f[4]/16.0));
+                        if( warp != null )
+                            plan.setFine(frame, 0, 0, 0f, 0f, f[2] == 1 || warp.bent());
+                        else {
+                            // measured at half size: twice the shift, the rest as fraction of a pixel
+                            float tx = 2f*(f[0] + f[3]/16f), ty = 2f*(f[1] + f[4]/16f);
+                            int ix = Math.round(tx), iy = Math.round(ty);
+                            plan.setFine(frame, ix, iy, tx-ix, ty-iy, f[2] == 1);
+                        }
                     }
-                    final int current = frame;
-                    final float share = acc.rowShare(current);
-                    rows(pool, threads, h, (from, to) -> {
-                        HdrMerge.Accumulator.Worker worker = acc.worker();
-                        RawRows raw = new RawRows(d.developer(), w, null);
-                        for(int y=from;y<to;y++) {
-                            raw.at(acc, current, y, share);
-                            worker.addLinear(current, raw.rgb, raw.level, y);
+                    final byte[] refForCheck = r.robust && warp != null ? refHalf : null;
+                    addRaw(pool, threads, acc, plan, frame, d, w, h, warp, null, refForCheck == null ? null : (y, out) -> {
+                        // the reference brightness from its half size copy
+                        int row = Math.min(hh-1, y/2)*hw;
+                        for(int x=0;x<out.length;x++) {
+                            int v = refForCheck[row + Math.min(hw-1, x/2)]&255;
+                            out[x] = v >= 250 ? -1f : SRGB[v];
                         }
                     });
                 }
@@ -576,9 +647,142 @@ final class Merger {
                 System.arraycopy(ra, 0, rgb, 0, rgb.length);
                 System.arraycopy(la, 0, level, 0, w);
             }
+            whiteLights(rgb, level);
             if( curve != null )
                 curve.apply(rgb);
         }
+    }
+
+    /**
+     * Where the sensor is nearly full, the colours turn towards white. Otherwise a clipped green
+     * next to an unclipped red and blue becomes magenta after the white balance (night 0.5.3).
+     */
+    static void whiteLights(float[] rgb, float[] level) {
+        for(int x=0;x<level.length;x++) {
+            float v = level[x];
+            if( v <= 0.85f )
+                continue;
+            float t = Math.min(1f, (v-0.85f)/0.12f);
+            t = t*t*(3f-2f*t);
+            int i = x*3;
+            float m = Math.max(rgb[i], Math.max(rgb[i+1], rgb[i+2]));
+            rgb[i] += t*(m-rgb[i]);
+            rgb[i+1] += t*(m-rgb[i+1]);
+            rgb[i+2] += t*(m-rgb[i+2]);
+        }
+    }
+
+    private interface RefRow {
+        /** Linear brightness of the reference along row y, -1 where it is clipped. */
+        void fill(int y, float[] out);
+    }
+
+    private static final float[] SRGB = new float[256];
+    static {
+        for(int v=0;v<256;v++) {
+            double e = v/255.0;
+            SRGB[v] = (float)(e <= 0.04045 ? e/12.92 : Math.pow((e+0.055)/1.055, 2.4));
+        }
+    }
+
+    /**
+     * Developed RAW rows seen through a warp: the source rows a target row needs are developed
+     * once and kept while later rows still need them, then sampled bilinearly.
+     */
+    private static final class RawWarp {
+        private final DngRaw.Developer dev;
+        private final int w, h;
+        private final WarpAlign.Warp warp;
+        private final org.openbracket.core.RawMatch.Curve curve;
+        private final java.util.HashMap<Integer, float[][]> cache = new java.util.HashMap<>();
+        private final java.util.ArrayDeque<float[][]> spare = new java.util.ArrayDeque<>();
+        final float[] rgb, level, keep;
+
+        RawWarp(DngRaw.Developer dev, int w, int h, WarpAlign.Warp warp, org.openbracket.core.RawMatch.Curve curve) {
+            this.dev = dev;
+            this.w = w;
+            this.h = h;
+            this.warp = warp;
+            this.curve = curve;
+            rgb = new float[w*3];
+            level = new float[w];
+            keep = new float[w];
+        }
+
+        void at(int y) {
+            int[] span = warp.rowSpan(w, y);
+            int lo = Math.max(0, y+span[0]), hi = Math.min(h-1, y+span[1]);
+            // rows below lo are not needed any more, rows go upwards in each thread
+            java.util.Iterator<java.util.Map.Entry<Integer, float[][]>> it = cache.entrySet().iterator();
+            while( it.hasNext() ) {
+                java.util.Map.Entry<Integer, float[][]> e = it.next();
+                if( e.getKey() < lo || e.getKey() > hi ) {
+                    spare.push(e.getValue());
+                    it.remove();
+                }
+            }
+            float[][][] rows = new float[Math.max(1, hi-lo+1)][][];
+            for(int r=lo;r<=hi;r++) {
+                float[][] got = cache.get(r);
+                if( got == null ) {
+                    got = spare.isEmpty() ? new float[][]{new float[w*3], new float[w]} : spare.pop();
+                    dev.row(r, got[0], got[1]);
+                    cache.put(r, got);
+                }
+                rows[r-lo] = got;
+            }
+            for(int x=0;x<w;x++) {
+                double fx = x + warp.dx(x, y), fy = y + warp.dy(x, y);
+                int ix = (int)Math.floor(fx), iy = (int)Math.floor(fy);
+                keep[x] = ix >= 0 && iy >= 0 && ix+1 < w && iy+1 < h ? 1f : 0f;
+                ix = Math.max(0, Math.min(w-2, ix));
+                iy = Math.max(lo, Math.min(Math.max(lo, hi-1), iy));
+                int iy2 = Math.min(hi, iy+1);
+                float tx = (float)Math.max(0, Math.min(1, fx-ix)), ty = (float)Math.max(0, Math.min(1, fy-iy));
+                float[][] a = rows[iy-lo], b = rows[iy2-lo];
+                for(int c=0;c<3;c++) {
+                    float top = a[0][ix*3+c] + tx*(a[0][ix*3+3+c]-a[0][ix*3+c]);
+                    float bottom = b[0][ix*3+c] + tx*(b[0][ix*3+3+c]-b[0][ix*3+c]);
+                    rgb[x*3+c] = top + ty*(bottom-top);
+                }
+                float lt = a[1][ix] + tx*(a[1][ix+1]-a[1][ix]), lb = b[1][ix] + tx*(b[1][ix+1]-b[1][ix]);
+                level[x] = lt + ty*(lb-lt);
+            }
+            whiteLights(rgb, level);
+            if( curve != null )
+                curve.apply(rgb);
+        }
+    }
+
+    /** Adds a RAW frame, shifted or through a warp; with ref every pixel is checked against the reference. */
+    private static void addRaw(ExecutorService pool, int threads, HdrMerge.Accumulator acc, HdrMerge.Plan plan, int current, DngRaw d,
+                               int width, int height, WarpAlign.Warp warp, org.openbracket.core.RawMatch.Curve curve, RefRow ref) throws IOException {
+        final float share = acc.rowShare(current);
+        final float gain = plan.gain(current);
+        rows(pool, threads, height, (from, to) -> {
+            HdrMerge.Accumulator.Worker worker = acc.worker();
+            float[] refLinear = ref != null ? new float[width] : null, check = ref != null ? new float[width] : null;
+            if( warp != null ) {
+                RawWarp raw = new RawWarp(d.developer(), width, height, warp, curve);
+                for(int y=from;y<to;y++) {
+                    raw.at(y);
+                    if( ref != null ) {
+                        ref.fill(y, refLinear);
+                        Robust.linearRow(refLinear, raw.rgb, raw.level, gain, check);
+                        for(int x=0;x<width;x++)
+                            raw.keep[x] *= check[x];
+                    }
+                    worker.addLinear(current, raw.rgb, raw.level, y, raw.keep);
+                }
+            }
+            else {
+                RawRows raw = new RawRows(d.developer(), width, curve);
+                for(int y=from;y<to;y++) {
+                    raw.at(acc, current, y, share);
+                    worker.addLinear(current, raw.rgb, raw.level, y);
+                }
+            }
+        });
     }
 
     /**
@@ -610,7 +814,7 @@ final class Merger {
             b.recycle();
             small.add(px);
         }
-        MergeRecipe plain = r.copy();
+        final MergeRecipe plain = r.copy();
         plain.tracked = null; // measured in the viewfinder orientation, not as stored
         HdrMerge.Plan plan = plan(small, sw, sh, plain, MediaRepo.exposures(c, jpegs));
         // tone curve and colour of each RAW to its JPEG, from the small copies
@@ -639,45 +843,39 @@ final class Merger {
                     final Bitmap b = MediaRepo.decodeStored(c, jpegs.get(frame), 1);
                     if( b == null || b.getWidth() != width || b.getHeight() != height )
                         throw new IOException("cannot read frame");
+                    WarpAlign.Warp warp = null;
                     if( frame == plan.reference ) {
                         refLuma = luma(b);
                         patches = FineAlign.choose(refLuma, width, height, range+2);
                         plan.setFine(frame, 0, 0, true);
                     }
                     else {
-                        int[] f = FineAlign.refine(refLuma, luma(b), width, height, patches, FineAlign.exposureTable(plan.gain(frame)),
+                        int[] table = FineAlign.exposureTable(plan.gain(frame));
+                        byte[] frameLuma = luma(b);
+                        int[] f = FineAlign.refine(refLuma, frameLuma, width, height, patches, table,
                                 plan.coarseX(frame, width), plan.coarseY(frame, height), range);
-                        plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
+                        warp = measureWarp(pool, threads, refLuma, frameLuma, width, height, table, f[0], f[1]);
+                        if( !useWarp(warp, width, height) )
+                            warp = plain.robust ? WarpAlign.Warp.shift(f[0] + f[3]/16.0, f[1] + f[4]/16.0) : null;
+                        if( warp != null )
+                            plan.setFine(frame, 0, 0, 0f, 0f, f[2] == 1 || warp.bent());
+                        else
+                            plan.setFine(frame, f[0], f[1], f[3]/16f, f[4]/16f, f[2] == 1);
                     }
-                    final int current = frame;
-                    final float share = acc.rowShare(current);
+                    final byte[] ref = plain.robust && warp != null ? refLuma : null;
                     final DngRaw d = scales[frame] != null ? dng(c, dngs.get(frame)) : null;
                     if( d != null ) {
                         b.recycle(); // only needed for the alignment
-                        final org.openbracket.core.RawMatch.Curve scale = scales[frame];
-                        rows(pool, threads, height, (from, to) -> {
-                            HdrMerge.Accumulator.Worker w = acc.worker();
-                            RawRows raw = new RawRows(d.developer(), width, scale);
-                            for(int y=from;y<to;y++) {
-                                raw.at(acc, current, y, share);
-                                w.addLinear(current, raw.rgb, raw.level, y);
+                        final float[] lin = plan.linear();
+                        addRaw(pool, threads, acc, plan, frame, d, width, height, warp, scales[frame], ref == null ? null : (y, out) -> {
+                            for(int x=0;x<out.length;x++) {
+                                int v = ref[y*width+x]&255;
+                                out[x] = v >= 250 ? -1f : lin[v];
                             }
                         });
                     }
                     else {
-                        rows(pool, threads, height, (from, to) -> {
-                            HdrMerge.Accumulator.Worker w = acc.worker();
-                            int[] row = new int[width], row2 = share > 0f ? new int[width] : null;
-                            for(int y=from;y<to;y++) {
-                                b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
-                                if( row2 != null ) {
-                                    b.getPixels(row2, 0, width, 0, acc.sourceRow2(current, y), width, 1);
-                                    for(int x=0;x<width;x++)
-                                        row[x] = HdrMerge.lerp(row[x], row2[x], share);
-                                }
-                                w.add(current, row, y);
-                            }
-                        });
+                        addJpeg(pool, threads, acc, plan, frame, b, width, height, warp, ref);
                         b.recycle();
                     }
                 }

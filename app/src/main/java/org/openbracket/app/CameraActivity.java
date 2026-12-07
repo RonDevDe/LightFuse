@@ -132,18 +132,14 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         }
     };
 
-    // brighter viewfinder in the dark: average of the last viewfinder pictures, lifted (0.5.3)
-    private static final int BRIGHT_W = 480;
-    private android.widget.ImageView brightView;
-    private final org.openbracket.core.NightView brightener = new org.openbracket.core.NightView();
+    // brighter viewfinder in the dark: one gain on the graphics chip, no work on the main thread (0.5.4)
+    private float viewGain = 1f;
     private boolean brightOn;
-    private Bitmap brightBitmap;
-    private long lastBright;
 
     private void brighten() {
         View v = preview.getView();
         int[] luma = lastLuma;
-        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 || luma == null ) {
+        if( !(v instanceof TextureView) || luma == null ) {
             hideBright();
             return;
         }
@@ -152,46 +148,30 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             hideBright();
             return;
         }
-        long now = SystemClock.uptimeMillis();
-        if( brightOn && now - lastBright < NIGHT_MS ) // the point tracking runs faster, the picture need not
-            return;
-        lastBright = now;
-        int h = Math.max(1, BRIGHT_W*v.getHeight()/v.getWidth());
-        Bitmap b = ((TextureView)v).getBitmap(BRIGHT_W, h);
-        if( b == null )
-            return;
-        int[] px = new int[BRIGHT_W*h];
-        b.getPixels(px, 0, BRIGHT_W, 0, 0, BRIGHT_W, h);
-        b.recycle();
-        int[] out = brightener.update(px, BRIGHT_W, h);
-        if( brightBitmap == null || brightBitmap.getWidth() != BRIGHT_W || brightBitmap.getHeight() != h )
-            brightBitmap = Bitmap.createBitmap(BRIGHT_W, h, Bitmap.Config.ARGB_8888);
-        brightBitmap.setPixels(out, 0, BRIGHT_W, 0, 0, BRIGHT_W, h);
-        // exactly over the viewfinder, which may be smaller than the screen
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams)brightView.getLayoutParams();
-        if( lp.width != v.getWidth() || lp.height != v.getHeight() ) {
-            lp.width = v.getWidth();
-            lp.height = v.getHeight();
-            brightView.setLayoutParams(lp);
-        }
-        int[] at = new int[2], base = new int[2];
-        v.getLocationInWindow(at);
-        ((View)brightView.getParent()).getLocationInWindow(base);
-        brightView.setX(at[0]-base[0]);
-        brightView.setY(at[1]-base[1]);
-        brightView.setImageBitmap(brightBitmap);
-        brightView.invalidate();
-        if( !brightOn ) {
-            brightOn = true;
-            brightView.setVisibility(View.VISIBLE);
-        }
+        brightOn = true;
+        float want = org.openbracket.core.NightView.viewGain(median);
+        float next = viewGain + 0.3f*(want-viewGain);
+        if( Math.abs(next-viewGain) < 0.03f*viewGain && viewGain != 1f )
+            return; // no visible change: nothing to redraw
+        viewGain = next;
+        setViewGain((TextureView)v, viewGain);
+    }
+
+    private static void setViewGain(TextureView v, float gain) {
+        android.graphics.Paint p = new android.graphics.Paint();
+        if( gain > 1.01f )
+            p.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(new float[]{
+                    gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, 1, 0})));
+        v.setLayerPaint(p);
     }
 
     private void hideBright() {
-        if( brightOn || brightView.getVisibility() != View.GONE ) {
+        if( brightOn || viewGain != 1f ) {
             brightOn = false;
-            brightView.setVisibility(View.GONE);
-            brightener.reset();
+            viewGain = 1f;
+            View v = preview.getView();
+            if( v instanceof TextureView )
+                setViewGain((TextureView)v, 1f);
         }
     }
 
@@ -482,6 +462,10 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         nightEvs = NightTracker.stageEvs(shape[0], shape[1]);
         nightTotal = nightEvs.length;
         planRaw(c, nightEvs, ObPrefs.nightRawMode(this));
+        // meter the scene, not the street lamp: the plain viewfinder median decides how much more light
+        // nightRef is the viewfinder at the shutter press, before phase 1 changed its brightness
+        int[] scene = nightRef != null ? nightRef : lastLuma;
+        c.setNightLightScale(scene == null ? 1.0 : org.openbracket.core.NightView.sceneFactor(org.openbracket.core.NightView.median(scene)));
         framesTaken = 0; // every frame, the first too, passes the gate
         frameMotion.clear();
         frameShift.clear();
@@ -561,10 +545,6 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         root.addView(zones, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         focus = new FocusOverlay(this);
         root.addView(focus, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
-        brightView = new android.widget.ImageView(this);
-        brightView.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
-        brightView.setVisibility(View.GONE);
-        root.addView(brightView, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         night = new NightOverlay(this);
         night.setVisibility(View.GONE);
         root.addView(night, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
@@ -1003,6 +983,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         c.setBracketMaxExposure(0);
         c.setSlowBurstGate(null);
         c.setNightRawMask(null);
+        c.setNightLightScale(1.0);
         rawFrames = null;
         seriesFrames = 0;
         if( nightMode() ) {

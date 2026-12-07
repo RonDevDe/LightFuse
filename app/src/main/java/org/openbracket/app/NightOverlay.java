@@ -8,7 +8,7 @@ import android.view.View;
 
 /**
  * Control points of the night mode over the viewfinder. Each point shows where it was at the
- * reference (white ring) and where it is now, coloured by its own movement: green calm, yellow
+ * reference (white ring), where it is now (coloured circle) and an arrow between them, coloured by its own movement: green calm, yellow
  * slight, red too much, grey lost. The movement is drawn larger, so even a slight slip shows.
  * While shooting a circle in the middle carries a dot that moves with the phone (it must stay
  * inside), and a time bar at the bottom shows the phase and the frames taken.
@@ -69,19 +69,20 @@ final class NightOverlay extends View {
         for(int i=0;i+1<ref.length && i+1<now.length;i+=2) {
             int lv = i/2 < levels.length ? levels[i/2] : 0;
             ring.setColor(LEVEL[Math.max(0, Math.min(3, lv))]);
-            // the ring stays on the stored spot; the arrow shows where that spot is now
+            // white ring on the stored spot, the coloured circle where that spot is now (as up to
+            // 0.5.2) and an arrow between them, so a turn shows as arrows of different length (0.5.4)
             float dx = (now[i]-ref[i])*ENLARGE, dy = (now[i+1]-ref[i+1])*ENLARGE;
+            float ex = ref[i]+dx, ey = ref[i+1]+dy;
             canvas.drawCircle(ref[i], ref[i+1], r, shadow);
-            canvas.drawCircle(ref[i], ref[i+1], r*0.8f, ring);
+            canvas.drawCircle(ex, ey, r, ring);
+            canvas.drawCircle(ex, ey, Ui.dp(c, 2.5f), ring);
             float len = (float)Math.hypot(dx, dy);
-            if( len > Ui.dp(c, 3) ) {
-                float ex = ref[i]+dx, ey = ref[i+1]+dy, ux = dx/len, uy = dy/len, head = Ui.dp(c, 7);
+            if( len > Ui.dp(c, 4) ) {
+                float ux = dx/len, uy = dy/len, head = Ui.dp(c, 7);
                 canvas.drawLine(ref[i], ref[i+1], ex, ey, ring);
                 canvas.drawLine(ex, ey, ex - head*(ux*0.87f - uy*0.5f), ey - head*(uy*0.87f + ux*0.5f), ring);
                 canvas.drawLine(ex, ey, ex - head*(ux*0.87f + uy*0.5f), ey - head*(uy*0.87f - ux*0.5f), ring);
             }
-            else
-                canvas.drawCircle(ref[i], ref[i+1], Ui.dp(c, 2), ring);
         }
         float cx = getWidth()/2f, cy = getHeight()*0.45f;
         if( active ) {

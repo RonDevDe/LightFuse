@@ -450,6 +450,14 @@ public final class HdrMerge {
 
             /** Adds source row sourceRow(frame, y) of a frame to row y. */
             public void add(int frame, int[] row, int y) {
+                add(frame, row, y, null);
+            }
+
+            /**
+             * @param robust weight per pixel of this row from the check against the reference
+             *               (Robust), or null; also 0 where an aligned frame has no pixels
+             */
+            public void add(int frame, int[] row, int y, float[] robust) {
                 float[] mask = plan.keep[frame], g = plan.gain[frame];
                 if( mask != null )
                     keepRow(mask, y);
@@ -478,6 +486,8 @@ public final class HdrMerge {
                         w = darkest ? w + light[x]*exposure*8f*HAT[Math.min(top, 200)] : w*(1f-light[x]);
                     if( w < FLOOR*exposure && (brightest || darkest) )
                         w = FLOOR*exposure; // something must remain where a moved object masked everything
+                    if( robust != null )
+                        w *= robust[x];
                     int i = x*CHANNELS;
                     float[] lin = plan.linear;
                     sum[i] += w*lin[r]*g[0];
@@ -494,6 +504,10 @@ public final class HdrMerge {
              * the highest raw value per pixel as a share of the white level, so clipping is known.
              */
             public void addLinear(int frame, float[] rgb, float[] level, int y) {
+                addLinear(frame, rgb, level, y, null);
+            }
+
+            public void addLinear(int frame, float[] rgb, float[] level, int y, float[] robust) {
                 float[] mask = plan.keep[frame], g = plan.gain[frame];
                 if( mask != null )
                     keepRow(mask, y);
@@ -520,6 +534,8 @@ public final class HdrMerge {
                         w = darkest ? w + light[x]*exposure*8f*linearHat(Math.min(v, 0.5f)) : w*(1f-light[x]);
                     if( w < FLOOR*exposure && (brightest || darkest) )
                         w = FLOOR*exposure;
+                    if( robust != null )
+                        w *= robust[x];
                     int i = x*CHANNELS;
                     float cr = rgb[sx*3], cg = rgb[sx*3+1], cb = rgb[sx*3+2];
                     if( fx != 0f ) {

@@ -17,6 +17,8 @@ public final class MergeRecipe {
     public transient float[] tracked;
     /** Set while merging DNG files: colour, contrast and sharpening the camera would add to a JPEG. */
     public transient boolean rawLook;
+    /** Night: every frame checked pixel by pixel against the reference (Robust). Set for one merge. */
+    public transient boolean robust;
     public int tone; // ToneOps
     public int superTone; // 0, SuperHdr.OPEN or SuperHdr.DEEP
     /** Start strength of every filter, so results stay natural and can be pushed later. */
@@ -31,6 +33,7 @@ public final class MergeRecipe {
         MergeRecipe r = parse(toString());
         r.tracked = tracked;
         r.rawLook = rawLook;
+        r.robust = robust;
         return r;
     }
 

@@ -496,6 +496,10 @@ public abstract class CameraController {
     public void setBracketMaxExposure(long ns) {
     }
 
+    /** LightFuse: factor on the metered light of a night series; above 1 the frames get more light. */
+    public void setNightLightScale(double scale) {
+    }
+
     /** LightFuse: frames of a night series that also give a RAW image; null for all. */
     public void setNightRawMask(boolean [] mask) {
     }

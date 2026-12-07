@@ -1,6 +1,6 @@
 # Offene Punkte LightFuse
 
-Stand: 8. November 2026, nach 0.5.3.
+Stand: 8. November 2026, nach 0.5.4.
 
 ## Aus dem Test vom 8. November 2026 (LF2) und den Folgefragen
 
@@ -12,6 +12,9 @@ Stand: 8. November 2026, nach 0.5.3.
 | 4 | Tempo: RAW nur einmal entwickeln, Automatik mit einem Merge | 0.5.3, bitte Zeiten messen |
 | 5 | Nachtpunkt-Verschiebung nur bei verlässlicher Messung | 0.5.3 |
 | 6 | Automatik nach roten Flächen, Schärfe, Bewegung; „nicht messbar“ | 0.5.3 |
-| 7 | Aufgehellter Nachtsucher | 0.5.3 durch Mitteln und Anheben; echte längere Sucherbelichtung offen |
-| 8 | Drehung ausgleichen (nicht nur verschieben) im Merger | offen, die Pfeile zeigen sie jetzt |
-| 9 | Nachtpunkt-Verschiebung auch im gemischten RAW+JPEG-Merge (Umrechnung in Sensor-Ausrichtung) | offen |
+| 7 | Aufgehellter Nachtsucher | 0.5.4 über den Grafikchip, flüssig; echte längere Sucherbelichtung offen |
+| 8 | Drehung ausgleichen (nicht nur verschieben) im Merger | 0.5.4: Kachel-Ausrichtung mit Drehung und Perspektive |
+| 9 | Nachtpunkt-Verschiebung auch im gemischten RAW+JPEG-Merge (Umrechnung in Sensor-Ausrichtung) | weniger wichtig, die Kachel-Ausrichtung findet die Bewegung selbst |
+| 10 | Belichtung je Bild nach gemessener Bewegung wählen (Night Sight „motion metering“: ruhig länger, bewegt kürzer) | Vorschlag, offen |
+| 11 | Grenze aus der Hand 333 ms statt 250 ms wie Night Sight | Vorschlag, offen |
+| 12 | Rauschminderung in Kacheln im Frequenzraum wie HDR+ | Vorschlag, offen |

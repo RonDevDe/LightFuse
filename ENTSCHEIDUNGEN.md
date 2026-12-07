@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 8. November 2026, Version 0.5.3
+Stand: 8. November 2026, Version 0.5.4
 
 ## Von dir entschieden
 
@@ -124,8 +124,15 @@ Stand: 8. November 2026, Version 0.5.3
 | 94 | Automatik: ein Merge mit 4 Tonverfahren statt 3 Probe-Merges plus 7 Tonverfahren; Bild fällt raus bei roter Fläche über max(3 %, 2 × Median), Schärfe unter 70 % der besten seiner Stufe oder Bewegung ab 1,2 px; jede Stufe behält ihr bestes Bild | Deine Vorgabe; schneller (0.5.3) |
 | 95 | Vergleichsbild der Automatik: ist das mittlere Bild fast schwarz (Helligkeit unter 25), das hellste nicht ausgefressene Bild; unter Helligkeit 4 heißt es „nicht messbar“ statt 0 % oder +6 EV | Graue Vorschau und „+6 EV“ in der Nachtserie vom 8.11. (0.5.3) |
 | 96 | Freigabe pro Nachtbild: 75 % der Punkte innerhalb der Grenze (nicht der Mittelwert); Verschiebung für den Merger nur, wenn mindestens 2 Punkte sie messen; Merger verwirft eine Verschiebung über 3 % der Bildbreite | Ein verdrehtes Handy trifft nicht alle Punkte gleich; falsche Startwerte machten Doppelbilder (0.5.3) |
-| 97 | Aufgehellter Nachtsucher: unter mittlerer Helligkeit 35 erscheint ein gemitteltes (etwa 4 Bilder), auf Mitte 100 angehobenes Bild über dem Sucher, aus über 55 verschwindet es; alle 0,2 s, 480 Pixel breit. Die Bildrate des Suchers bleibt, Open Camera nimmt schon den Bereich mit der niedrigsten Mindestrate | Längere Sucherbelichtung bieten die meisten Geräte nicht an (0.5.3) |
+| 97 | (ersetzt durch Nr. 104) Aufgehellter Nachtsucher: unter mittlerer Helligkeit 35 erscheint ein gemitteltes (etwa 4 Bilder), auf Mitte 100 angehobenes Bild über dem Sucher, aus über 55 verschwindet es; alle 0,2 s, 480 Pixel breit. Die Bildrate des Suchers bleibt, Open Camera nimmt schon den Bereich mit der niedrigsten Mindestrate | Längere Sucherbelichtung bieten die meisten Geräte nicht an (0.5.3) |
 | 98 | Fotoansicht merkt sich den zuletzt gewählten Tab, solange die App läuft, auch beim Öffnen aus Galerie oder Karte; beim Wischen bleibt die Scroll-Position | Dein Wunsch (Metadaten offen lassen) (0.5.3) |
+| 99 | Ausrichtung in Kacheln (etwa 30 je Bildbreite, Suche ±32 Pixel um die Gesamtverschiebung). Daraus Bewegung 2. Ordnung (Verschiebung, Drehung, Perspektive) ab 20 übereinstimmenden Kacheln über mindestens 40 % des Bildes, sonst affin ab 6, sonst nur Verschiebung. Ausreißer werden stufenweise bei 4, 2 und 1,5 Pixel verworfen, Drehung/Maßstab höchstens etwa 3 %. Angewandt, sobald es am Rand mindestens 0,5 Pixel ausmacht, auch bei HDR | Gemessen an 5dfb8a4f/daa8bf07: 56 Pixel Versatz in 1 s, eine reine Verschiebung ließ 36 Pixel am Rand; mit Kacheln 0,4 Pixel Rest (0.5.4) |
+| 100 | Pixelweise Prüfung gegen das Referenzbild nur bei Nacht: Toleranz 15 % plus Grundrauschen, das mit der Verstärkung dunkler Bilder wächst; ab der dreifachen Toleranz zählt das Bild an dieser Stelle nicht. Das Referenzbild wird nie geprüft | Wie HDR+/Night Sight; HDR bleibt wie in 0.5.3, weil du es für gut befunden hast (0.5.4) |
+| 101 | RAW: ab 85 % Sensorfüllung laufen die Farben zu Weiß | Ausgebrannte Lampen wurden magenta (0.5.4) |
+| 102 | Nachtserie: Fokus bleibt für alle Bilder auf der Entfernung, die der Sucher zuletzt hatte; HDR unverändert | Ein Bild der Serie war komplett unscharf, der Fokus hat im Dunkeln gesucht (0.5.4) |
+| 103 | Belichtung nach der Szene: liegt die mittlere Helligkeit des Suchers beim Auslösen unter 45, bekommt die Serie bis zu 4× (2 Blenden) mehr Licht; die ISO darf dafür über die gemessene steigen | Die Kamera hatte auf die Laterne gemessen, Bilder mit 1/32 s und ISO 178 (0.5.4) |
+| 104 | Nachtsucher: Aufhellung über den Grafikchip mit einem Faktor 1–4 auf mittlere Helligkeit 90, ohne Mittelung, kein Rechnen auf dem Hauptthread | 0.5.3 hat geruckelt und beim Bewegen verschmiert (0.5.4) |
+| 105 | Nachtpunkte: weißer Ring an der Startstelle, farbiger Kreis an der aktuellen Stelle (wie bis 0.5.2), Pfeil dazwischen | Dein Wunsch: Pfeile behalten, Punkt mit Kreis zurück (0.5.4) |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2
