@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">Επανάλυψη δράσης</string>
+    <string name="exposure_compensation">Αντιστάθμιση έκθεσης</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Απόσταση εστίασης</string>
+    <string name="infinite">Άπειρη</string>
+    <string name="front_camera">Μπροστινή Κάμερα</string>
+    <string name="back_camera">Πίσω Κάμερα</string>
+    <string name="cancelled_timer">Ακύρωση χρονομέτρου</string>
+    <string name="started_timer">Εκκίνηση χρονομέτρου</string>
+    <string name="location_not_available">Η GPS θέση δεν είναι διαθέσιμη</string>
+    <string name="white_balance">Λευκή ισορροπία</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">μ</string>
+    <string name="permission_record_audio_not_available">Η άδεια για χρήση μικροφώνου δεν είναι διαθέσιμη</string>
+    <string name="seconds_abbreviation">δευ</string>
+    <string name="video_no_free_space">Δεν υπάρχει ελεύθερος χώρος για καταγραφή βίντεο</string>
+    <string name="video_power_critical">Η καταγραφή σταμάτησε\nΤο επίπεδο της μπαταρίας είναι πολύ χαμηλό</string>
+    <string name="video_pause">Το βίντεο τέθεικε σε παύση</string>
+    <string name="video_resume">Το βίντεο συνεχίζεται</string>
+    <string name="face_detected">πρόσωπο</string>
+    <string name="faces_detected">πρόσωπα</string>
+    <string name="left_of_screen">στα αριστερά της οθόνης</string>
+    <string name="right_of_screen">στα δεξιά της οθόνης</string>
+    <string name="top_of_screen">στο πάνω μέρος της οθόνης</string>
+    <string name="bottom_of_screen">στο κάτω μέρος της οθόνης</string>
+    <string name="centre_of_screen">στο κέντρο</string>
+
+</resources>

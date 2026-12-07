@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">繰り返します</string>
+    <string name="exposure_compensation">露出補正</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">焦点距離</string>
+    <string name="infinite">無限遠</string>
+    <string name="front_camera">フロントカメラ</string>
+    <string name="back_camera">リアカメラ</string>
+    <string name="cancelled_timer">タイマーを解除しました</string>
+    <string name="cancelled_repeat_mode">高速撮影を解除しました</string>
+    <string name="started_timer">タイマーを開始しました</string>
+    <string name="location_not_available">GPSが無効です</string>
+    <string name="white_balance">ホワイトバランス</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">マイクの使用が許可されていません</string>
+    <string name="seconds_abbreviation">秒</string>
+    <string name="video_no_free_space">ビデオを記録するための充分な空きスペースがありません</string>
+    <string name="video_power_critical">ビデオ撮影を停止しました\nバッテリー残量が非常に少なくなりました</string>
+    <string name="face_detected">人の顔</string>
+    <string name="faces_detected">人の顔</string>
+    <string name="left_of_screen">が画面の左側にあります</string>
+    <string name="right_of_screen">が画面の右側にあります</string>
+    <string name="top_of_screen">が画面の上部にあります</string>
+    <string name="bottom_of_screen">が画面の下部にあります</string>
+    <string name="centre_of_screen">が画面の中央にあります</string>
+    <string name="focus_bracketing_source_distance">フォーカスブラケット 手前側距離</string>
+    <string name="focus_bracketing_target_distance">フォーカスブラケット 奥側距離</string>
+    <string name="preference_nr_mode_low_light_message">ローライトモード: 端末をしっかりと押さえてください</string>
+    <string name="flash_off">発光禁止</string>
+    <string name="flash_auto">自動発光</string>
+    <string name="flash_on">強制発光</string>
+    <string name="flash_torch">常時発光</string>
+    <string name="flash_red_eye">赤目軽減</string>
+    <string name="flash_frontscreen_auto">画面発光 自動</string>
+    <string name="flash_frontscreen_on">画面発光 オン</string>
+    <string name="flash_frontscreen_torch">画面発光 常時</string>
+</resources>

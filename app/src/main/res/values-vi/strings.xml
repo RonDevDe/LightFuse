@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">lặp lại</string>
+    <string name="exposure_compensation">Bù phơi sáng</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Khoảng cách lấy nét</string>
+    <string name="infinite">Vô cực</string>
+    <string name="front_camera">Máy ảnh trước</string>
+    <string name="back_camera">Máy ảnh sau</string>
+    <string name="cancelled_timer">Hủy hẹn giờ</string>
+    <string name="cancelled_repeat_mode">Hủy chụp liên tục</string>
+    <string name="started_timer">Bắt đầu hẹn giờ</string>
+    <string name="location_not_available">Vị trí GPS không khả dụng</string>
+    <string name="white_balance">Cân bằng trắng</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Quyền micrô không khả dụng</string>
+    <string name="seconds_abbreviation">s</string>
+    <string name="video_no_free_space">Không đủ bộ nhớ để quay video</string>
+    <string name="video_power_critical">Video đã dừng\nMức pin hiện tại rất thấp</string>
+    <string name="video_pause">Video bị tạm dừng</string>
+    <string name="video_resume">Video được tiếp tục</string>
+    <string name="face_detected">khuôn mặt</string>
+    <string name="faces_detected">khuôn mặt</string>
+    <string name="left_of_screen">ở bên trái màn hình</string>
+    <string name="right_of_screen">ở bên phải màn hình</string>
+    <string name="top_of_screen">ở bên trên màn hình</string>
+    <string name="bottom_of_screen">ở bên dưới màn hình</string>
+    <string name="centre_of_screen">ở trung tâm màn hình</string>
+    <string name="no_burst">không thể chụp liên tục</string>
+    <string name="focus_bracketing_source_distance">Khoảng cách úp sọt điểm lấy nét nguồn</string>
+    <string name="focus_bracketing_target_distance">Khoảng cách úp sọt điểm lấy nét mục tiêu</string>
+    <string name="cancelled_focus_bracketing">Hủy úp sọt điểm lấy nét</string>
+    <string name="preference_nr_mode_low_light_message">Chế độ ánh sáng yếu: vui lòng giữ máy ảnh ổn định!</string>
+    <string name="flash_off">Flash tắt</string>
+    <string name="flash_auto">Flash tự động</string>
+    <string name="flash_on">Flash bật</string>
+    <string name="flash_torch">Đèn pin</string>
+    <string name="flash_red_eye">Mắt đỏ</string>
+    <string name="flash_frontscreen_auto">Flash tự động</string>
+    <string name="flash_frontscreen_on">Flash bật</string>
+    <string name="flash_frontscreen_torch">Đèn pin</string>
+</resources>

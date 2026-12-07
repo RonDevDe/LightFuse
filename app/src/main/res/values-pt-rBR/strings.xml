@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">repeats to go</string>
+    <string name="exposure_compensation">Compensação de exposição</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Distância Focal</string>
+    <string name="infinite">Infinito</string>
+    <string name="front_camera">Câmera Frontal</string>
+    <string name="back_camera">Câmera Traseira</string>
+    <string name="cancelled_timer">Temporizador cancelado</string>
+    <string name="cancelled_repeat_mode">Disparo contínuo cancelado</string>
+    <string name="started_timer">Temporizador começou</string>
+    <string name="location_not_available">Localização GPS não disponível</string>
+    <string name="white_balance">Balanço do branco</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="flash_off">Flash Desligado</string>
+    <string name="flash_auto">Flash Automático</string>
+    <string name="flash_on">Flash Ligado</string>
+    <string name="flash_torch">Lanterna</string>
+    <string name="flash_red_eye">Olho Vermelho</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">zbývá opakování</string>
+    <string name="exposure_compensation">Kompenzace expozice</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Ostřící vzdálenost</string>
+    <string name="infinite">Nekonečno</string>
+    <string name="front_camera">Přední fotoaparát</string>
+    <string name="back_camera">Zadní fotoaparát</string>
+    <string name="cancelled_timer">Časovač zrušen</string>
+    <string name="cancelled_repeat_mode">Sekvenční snímání zrušeno</string>
+    <string name="started_timer">Časovač spuštěn</string>
+    <string name="location_not_available">Poloha podle GPS není k dispozici</string>
+    <string name="white_balance">Vyvážení bílé</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Oprávnění k přístupu k mikrofonu není dostupné</string>
+    <string name="flash_off">Blesk Vypnut</string>
+    <string name="flash_auto">Blesk Auto</string>
+    <string name="flash_on">Blesk Zapnut</string>
+    <string name="flash_torch">Svítilna</string>
+    <string name="flash_red_eye">Redukce červených očí</string>
+</resources>

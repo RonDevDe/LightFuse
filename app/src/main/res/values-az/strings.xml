@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">təkrar gediş</string>
+    <string name="exposure_compensation">Ekspozisiya kompensasiyası</string>
+    <string name="fps">FPS</string>
+    <string name="infinite">Sonsuzluq</string>
+    <string name="front_camera">Ön Kamera</string>
+    <string name="back_camera">Arxa Kamera</string>
+    <string name="cancelled_timer">Vaxtölçən ləğv edildi</string>
+    <string name="cancelled_repeat_mode">Serial çəkiliş rejimi ləğv edildi</string>
+    <string name="started_timer">Vaxtölçən başladı</string>
+    <string name="location_not_available">GPS yer məlumatları mövcud deyil</string>
+    <string name="white_balance">Ağ rəng balansı</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="focus_distance">Fokus məsafəsi</string>
+    <string name="flash_off">İşıq bağlandı</string>
+    <string name="flash_auto">İşıq avtomatikdir</string>
+    <string name="flash_on">İşıq yandırıldı</string>
+    <string name="flash_torch">FONAR</string>
+    <string name="flash_red_eye">Qırmızı göz rejimi</string>
+</resources>

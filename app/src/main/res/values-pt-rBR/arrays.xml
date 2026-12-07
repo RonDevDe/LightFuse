@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="focus_mode_entries">
+        <item>Foco Automático</item>
+        <item>Foco Infinito</item>
+        <item>Foco Macro</item>
+        <item>Foco Travado</item>
+        <item>Foco Manual</item>
+        <item>Foco Fixo</item>
+        <item>Foco EDOF</item>
+        <item>Foco Contínuo</item>
+        <item>Foco Contínuo</item>
+    </string-array>
+    <string-array name="focus_mode_values">
+        <item>focus_mode_auto</item>
+        <item>focus_mode_infinity</item>
+        <item>focus_mode_macro</item>
+        <item>focus_mode_locked</item>
+        <item>focus_mode_manual2</item>
+        <item>focus_mode_fixed</item>
+        <item>focus_mode_edof</item>
+        <item>focus_mode_continuous_picture</item>
+        <item>focus_mode_continuous_video</item>
+    </string-array>
+</resources>

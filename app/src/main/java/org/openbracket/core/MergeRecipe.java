@@ -1,0 +1,88 @@
+/* LightFuse - GPLv3 or later, see gpl-3.0.txt */
+package org.openbracket.core;
+
+import java.util.Locale;
+
+/** Everything that decides how a series becomes a picture. Stored as text. */
+public final class MergeRecipe {
+    public boolean ownMerger, reduceGhosts, raw, calmLights, removeSpots;
+    public int tone; // ToneOps
+    public int superTone; // 0, SuperHdr.OPEN or SuperHdr.DEEP
+    public int superAmount = 100; // percent
+    public String look = ""; // id in LookCatalog, empty for none
+    public int lookAmount = 100; // percent
+    public int[] sliders = {100, 100, 100, 100}; // warmth, contrast, saturation, brightness
+
+    public MergeRecipe copy() {
+        return parse(toString());
+    }
+
+    @Override public String toString() {
+        return String.format(Locale.ROOT, "own=%d;ghost=%d;raw=%d;lights=%d;spots=%d;tone=%d;super=%d;amount=%d;look=%s;lookamount=%d;sliders=%d,%d,%d,%d",
+                ownMerger ? 1 : 0, reduceGhosts ? 1 : 0, raw ? 1 : 0, calmLights ? 1 : 0, removeSpots ? 1 : 0, tone, superTone, superAmount, look, lookAmount, sliders[0], sliders[1], sliders[2], sliders[3]);
+    }
+
+    private static int number(String v, int fallback, int min, int max) {
+        try {
+            return Math.max(min, Math.min(max, Integer.parseInt(v.trim())));
+        }
+        catch(NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /** Unknown or broken parts keep their default, so an old recipe never fails. */
+    public static MergeRecipe parse(String text) {
+        MergeRecipe r = new MergeRecipe();
+        if( text == null )
+            return r;
+        for(String part : text.split(";")) {
+            int at = part.indexOf('=');
+            if( at < 0 )
+                continue;
+            String v = part.substring(at+1);
+            switch( part.substring(0, at) ) {
+                case "own": r.ownMerger = number(v, 0, 0, 1) == 1; break;
+                case "ghost": r.reduceGhosts = number(v, 0, 0, 1) == 1; break;
+                case "raw": r.raw = number(v, 0, 0, 1) == 1; break;
+                case "lights": r.calmLights = number(v, 0, 0, 1) == 1; break;
+                case "spots": r.removeSpots = number(v, 0, 0, 1) == 1; break;
+                case "tone": r.tone = number(v, 0, 0, ToneOps.COUNT-1); break;
+                case "super": r.superTone = number(v, 0, 0, SuperHdr.DEEP); break;
+                case "amount": r.superAmount = number(v, 100, 0, 100); break;
+                case "look": r.look = v; break;
+                case "lookamount": r.lookAmount = number(v, 100, 0, 100); break;
+                case "sliders": {
+                    String[] s = v.split(",");
+                    for(int i=0;i<s.length && i<4;i++)
+                        r.sliders[i] = number(s[i], 100, 0, 200);
+                    break;
+                }
+                default: break;
+            }
+        }
+        return r;
+    }
+
+    private static MergeRecipe preset(int tone, int superTone) {
+        MergeRecipe r = new MergeRecipe();
+        r.ownMerger = true;
+        r.reduceGhosts = true;
+        r.tone = tone;
+        r.superTone = superTone;
+        return r;
+    }
+
+    /** Built-in recipes, names come from the resources. */
+    public static MergeRecipe[] builtIn() {
+        return new MergeRecipe[]{preset(ToneOps.NATURAL, 0), preset(ToneOps.DETAIL, 0), preset(ToneOps.NATURAL, SuperHdr.OPEN), preset(ToneOps.DETAIL, SuperHdr.DEEP),
+                preset(ToneOps.SHADOWS, 0), night()};
+    }
+
+    /** Start values for a night series: lights from the dark frames, the Night tone. */
+    public static MergeRecipe night() {
+        MergeRecipe r = preset(ToneOps.NIGHT, 0);
+        r.calmLights = true;
+        return r;
+    }
+}

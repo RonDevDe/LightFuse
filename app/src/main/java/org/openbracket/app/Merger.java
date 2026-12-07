@@ -1,0 +1,451 @@
+/* OpenBracket - GPLv3 or later, see gpl-3.0.txt */
+package org.openbracket.app;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.net.Uri;
+
+import net.sourceforge.opencamera.HDRProcessor;
+import net.sourceforge.opencamera.HDRProcessorException;
+
+import org.openbracket.core.DngRaw;
+import org.openbracket.core.FineAlign;
+import org.openbracket.core.FlareSpots;
+import org.openbracket.core.HdrMerge;
+import org.openbracket.core.MergeRecipe;
+import org.openbracket.core.SuperHdr;
+import org.openbracket.core.ToneOps;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.channels.FileChannel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/** Runs the HDR engine of Open Camera on any choice of frames, sorted by brightness inside. */
+final class Merger {
+    private Merger() { }
+
+    enum Tone {
+        NATURAL(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_REINHARD),
+        FILMIC(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_ACES),
+        BRIGHT(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_EXPONENTIAL),
+        DETAIL(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_REINHARD), // this and below: own merger only
+        SHADOWS(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_REINHARD),
+        CLEAR(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_REINHARD),
+        NIGHT(HDRProcessor.TonemappingAlgorithm.TONEMAPALGORITHM_REINHARD);
+        final HDRProcessor.TonemappingAlgorithm algorithm;
+        Tone(HDRProcessor.TonemappingAlgorithm a) { algorithm = a; }
+    }
+
+    /** Merges the bitmaps; they are consumed. A single frame is returned as it is. */
+    static Bitmap merge(Context c, List<Bitmap> bitmaps, Tone tone) throws HDRProcessorException {
+        List<Bitmap> list = new ArrayList<>(bitmaps);
+        if( list.size() == 1 )
+            return list.get(0);
+        HDRProcessor p = new HDRProcessor(c, false);
+        try {
+            p.processHDR(list, true, null, false, null, 0.5f, 4, true, tone.algorithm, HDRProcessor.DROTonemappingAlgorithm.DROALGORITHM_GAINGAMMA);
+        }
+        finally {
+            p.onDestroy();
+        }
+        return list.get(0);
+    }
+
+    /** Edge limit for full size merging, chosen so the frames fit into the free memory. 0 means no limit. */
+    static int edgeLimit(Context c, int width, int height, int frames) {
+        ActivityManager am = (ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(m);
+        long available = m.availMem/2;
+        long needed = 4L*width*height*(frames+1);
+        if( needed <= available )
+            return 0;
+        double scale = Math.sqrt((double)available/needed);
+        return Math.max(1024, (int)(Math.max(width, height)*scale));
+    }
+
+    static Bitmap mergeFull(Context c, List<Uri> frames, Tone tone) throws IOException, HDRProcessorException {
+        int[] size = MediaRepo.size(c, frames.get(0));
+        int limit = edgeLimit(c, size[0], size[1], frames.size());
+        List<Bitmap> bitmaps = new ArrayList<>();
+        try {
+            for(Uri u : frames) {
+                Bitmap b = MediaRepo.decodeEditable(c, u, limit);
+                if( b == null )
+                    throw new IOException("cannot read frame");
+                bitmaps.add(b);
+            }
+        }
+        catch(IOException | RuntimeException | OutOfMemoryError e) {
+            for(Bitmap b : bitmaps)
+                b.recycle();
+            throw e;
+        }
+        return merge(c, bitmaps, tone);
+    }
+
+    /** The chosen filter for the path without own merger. Consumes the bitmap. */
+    static Bitmap withSuper(Bitmap in, MergeRecipe r) {
+        if( r.superTone == 0 || r.superAmount == 0 )
+            return in;
+        Bitmap out = EditActivity.styled(in, EditActivity.superBase(in), r.superTone, r.superAmount/100f, null);
+        in.recycle();
+        return out;
+    }
+
+    private interface RowWork {
+        void run(int from, int to) throws IOException;
+    }
+
+    private static void rows(ExecutorService pool, int threads, int height, RowWork work) throws IOException {
+        List<Future<Void>> jobs = new ArrayList<>();
+        for(int t=0;t<threads;t++) {
+            final int from = height*t/threads, to = height*(t+1)/threads;
+            jobs.add(pool.submit(() -> {
+                work.run(from, to);
+                return null;
+            }));
+        }
+        try {
+            for(Future<Void> j : jobs)
+                j.get();
+        }
+        catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        }
+        catch(ExecutionException e) {
+            if( e.getCause() instanceof OutOfMemoryError )
+                throw (OutOfMemoryError)e.getCause();
+            throw new IOException(e.getCause());
+        }
+    }
+
+    private interface Frames {
+        Bitmap get(int index) throws IOException;
+        void done(Bitmap b);
+    }
+
+    /** Picture of the own merger and what happened on the way. */
+    static final class Result {
+        Bitmap bitmap;
+        int unaligned, spots;
+    }
+
+    private static byte[] luma(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        byte[] l = new byte[w*h];
+        int[] row = new int[w];
+        for(int y=0;y<h;y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            for(int x=0;x<w;x++) {
+                int c = row[x];
+                l[y*w+x] = (byte)((54*((c>>16)&255) + 183*((c>>8)&255) + 19*(c&255))>>8);
+            }
+        }
+        return l;
+    }
+
+    private static int[] order(HdrMerge.Plan plan) {
+        int[] o = new int[plan.frames];
+        o[0] = plan.reference;
+        int k = 1;
+        for(int i=0;i<plan.frames;i++) {
+            if( i != plan.reference )
+                o[k++] = i;
+        }
+        return o;
+    }
+
+    private static int searchRange(HdrMerge.Plan plan, int width) {
+        return Math.max(4, (int)Math.ceil(width/(double)plan.width)+3);
+    }
+
+    private static ExecutorService pool(int threads) {
+        return Executors.newFixedThreadPool(threads);
+    }
+
+    private static int threads() {
+        return Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+    }
+
+    /** Frames go through one after the other, the reference first, so the memory stays the same for a longer series. */
+    private static Result renderOwn(HdrMerge.Plan plan, Frames frames, int width, int height, FloatBuffer store, MergeRecipe r,
+                                    List<int[]> small, int smallWidth, int smallHeight) throws IOException {
+        int threads = threads();
+        ExecutorService pool = pool(threads);
+        try {
+            HdrMerge.Accumulator acc = new HdrMerge.Accumulator(plan, width, height, store);
+            byte[] refLuma = null;
+            FineAlign.Patches patches = null;
+            int range = searchRange(plan, width);
+            for(int frame : order(plan)) {
+                final Bitmap b = frames.get(frame);
+                if( frame == plan.reference ) {
+                    refLuma = luma(b);
+                    patches = FineAlign.choose(refLuma, width, height, range+2);
+                    plan.setFine(frame, 0, 0, true);
+                }
+                else {
+                    int[] f = FineAlign.refine(refLuma, luma(b), width, height, patches, FineAlign.exposureTable(plan.gain(frame)),
+                            plan.coarseX(frame, width), plan.coarseY(frame, height), range);
+                    plan.setFine(frame, f[0], f[1], f[2] == 1);
+                }
+                final int current = frame;
+                rows(pool, threads, height, (from, to) -> {
+                    HdrMerge.Accumulator.Worker w = acc.worker();
+                    int[] row = new int[width];
+                    for(int y=from;y<to;y++) {
+                        b.getPixels(row, 0, width, 0, acc.sourceRow(current, y), width, 1);
+                        w.add(current, row, y);
+                    }
+                });
+                frames.done(b);
+            }
+            return finish(pool, threads, acc, plan, width, height, r, small, smallWidth, smallHeight);
+        }
+        finally {
+            pool.shutdown();
+        }
+    }
+
+    private static Result finish(ExecutorService pool, int threads, HdrMerge.Accumulator acc, HdrMerge.Plan plan, int width, int height,
+                                 MergeRecipe r, List<int[]> small, int smallWidth, int smallHeight) throws IOException {
+        rows(pool, threads, height, (from, to) -> {
+            HdrMerge.Accumulator.Worker w = acc.worker();
+            for(int y=from;y<to;y++)
+                w.finishRow(y);
+        });
+        int[] grid = SuperHdr.gridSize(width, height);
+        float[] reduced = acc.small(grid[0], grid[1]);
+        ToneOps.Scene scene = new ToneOps.Scene(r.tone, reduced, grid[0], grid[1]);
+        boolean styled = r.superTone != 0 && r.superAmount > 0;
+        SuperHdr.Base base = styled ? displayBase(scene, reduced, grid[0], grid[1]) : null;
+        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        rows(pool, threads, height, (from, to) -> {
+            HdrMerge.Accumulator.Worker w = acc.worker();
+            ToneOps.Mapper tone = new ToneOps.Mapper(scene, width, height);
+            SuperHdr.Mapper look = styled ? new SuperHdr.Mapper(base, r.superTone, r.superAmount/100f, width, height) : null;
+            float[] linear = new float[width*3], shown = new float[width*3];
+            int[] row = new int[width];
+            for(int y=from;y<to;y++) {
+                w.read(y, linear);
+                tone.row(linear, y, shown);
+                if( look != null )
+                    look.row(shown, y);
+                for(int x=0;x<width;x++)
+                    row[x] = 0xFF000000 | (byte8(shown[x*3])<<16) | (byte8(shown[x*3+1])<<8) | byte8(shown[x*3+2]);
+                out.setPixels(row, 0, width, 0, y, width, 1);
+            }
+        });
+        Result res = new Result();
+        res.bitmap = out;
+        res.unaligned = plan.unaligned;
+        res.spots = plan.spots;
+        return res;
+    }
+
+    private static int byte8(float v) {
+        int i = (int)(v*255f + 0.5f);
+        return i < 0 ? 0 : Math.min(i, 255);
+    }
+
+    private static SuperHdr.Base displayBase(ToneOps.Scene scene, float[] small, int w, int h) {
+        ToneOps.Mapper tone = new ToneOps.Mapper(scene, w, h);
+        float[] row = new float[w*3], shown = new float[w*3], luma = new float[w*h];
+        for(int y=0;y<h;y++) {
+            System.arraycopy(small, y*w*3, row, 0, row.length);
+            tone.row(row, y, shown);
+            for(int x=0;x<w;x++)
+                luma[y*w+x] = 0.2126f*shown[x*3] + 0.7152f*shown[x*3+1] + 0.0722f*shown[x*3+2];
+        }
+        return SuperHdr.prepare(luma, w, h);
+    }
+
+    private static HdrMerge.Plan plan(List<int[]> small, int w, int h, MergeRecipe r) {
+        HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights);
+        if( r.removeSpots && p.frames > 1 ) {
+            List<FlareSpots.Spot> spots = FlareSpots.find(p, small);
+            HdrMerge.excludeSpots(p, spots);
+            p.spots = spots.size();
+        }
+        return p;
+    }
+
+    /** Quick result for the review from the frames in memory, which stay untouched. */
+    static Result ownPreview(List<Bitmap> bitmaps, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r) throws IOException {
+        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r);
+        int width = bitmaps.get(0).getWidth(), height = bitmaps.get(0).getHeight();
+        FloatBuffer store = ByteBuffer.allocateDirect(width*height*HdrMerge.CHANNELS*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        return renderOwn(plan, new Frames() {
+            @Override public Bitmap get(int i) { return bitmaps.get(i); }
+            @Override public void done(Bitmap b) { }
+        }, width, height, store, r, small, smallWidth, smallHeight);
+    }
+
+    private interface StoreWork<T> {
+        T run(FloatBuffer store) throws IOException;
+    }
+
+    /** The linear picture lives in a temporary file, it can be larger than the app heap. */
+    private static <T> T withStore(Context c, int width, int height, StoreWork<T> work) throws IOException {
+        File file = new File(c.getCacheDir(), "merge.store");
+        try( RandomAccessFile store = new RandomAccessFile(file, "rw") ) {
+            store.setLength(0);
+            long length = width*(long)height*HdrMerge.CHANNELS*4L;
+            store.setLength(length);
+            return work.run(store.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, length).order(ByteOrder.nativeOrder()).asFloatBuffer());
+        }
+        finally {
+            if( !file.delete() )
+                file.deleteOnExit();
+        }
+    }
+
+    /** Full size from JPEG frames. */
+    static Result ownFull(Context c, List<Uri> uris, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r) throws IOException {
+        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r);
+        int[] size = MediaRepo.size(c, uris.get(0));
+        long bytesPerPixel = HdrMerge.CHANNELS*4L;
+        long room = (long)(c.getCacheDir().getUsableSpace()*0.8);
+        int limit = 0;
+        if( size[0]*(long)size[1]*bytesPerPixel > room )
+            limit = Math.max(1024, (int)(Math.max(size[0], size[1])*Math.sqrt((double)room/(size[0]*(long)size[1]*bytesPerPixel))));
+        final int edge = limit;
+        Bitmap first = MediaRepo.decode(c, uris.get(plan.reference), edge);
+        if( first == null )
+            throw new IOException("cannot read frame");
+        int width = first.getWidth(), height = first.getHeight();
+        return withStore(c, width, height, store -> renderOwn(plan, new Frames() {
+            private Bitmap pending = first;
+            @Override public Bitmap get(int i) throws IOException {
+                Bitmap b = pending != null ? pending : MediaRepo.decode(c, uris.get(i), edge);
+                pending = null;
+                if( b == null || b.getWidth() != width || b.getHeight() != height )
+                    throw new IOException("cannot read frame");
+                return b;
+            }
+            @Override public void done(Bitmap b) { b.recycle(); }
+        }, width, height, store, r, small, smallWidth, smallHeight));
+    }
+
+    private static byte[] readAll(Context c, Uri u) throws IOException {
+        try( java.io.InputStream in = c.getContentResolver().openInputStream(u) ) {
+            if( in == null )
+                throw new IOException("cannot open " + u);
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(32*1024*1024);
+            byte[] buf = new byte[1<<16];
+            int n;
+            while( (n = in.read(buf)) > 0 )
+                o.write(buf, 0, n);
+            return o.toByteArray();
+        }
+    }
+
+    private static DngRaw dng(Context c, Uri u) throws IOException {
+        try {
+            return new DngRaw(readAll(c, u));
+        }
+        catch(DngRaw.FormatException e) {
+            throw new IOException(e.getMessage());
+        }
+    }
+
+    static final int RAW_SMALL = 320;
+
+    /**
+     * Full size from the DNG files of the series: developed in the app, in sensor orientation, and
+     * turned at the end. Fine alignment works on half size brightness, so offsets stay even.
+     */
+    static Result rawFull(Context c, List<Uri> dngs, MergeRecipe r) throws IOException {
+        List<int[]> small = new ArrayList<>();
+        int[] size = new int[2];
+        int width = 0, height = 0, rotation = 0;
+        for(Uri u : dngs) {
+            DngRaw d = dng(c, u);
+            if( width == 0 ) {
+                width = d.width;
+                height = d.height;
+                rotation = d.rotation();
+            }
+            else if( d.width != width || d.height != height )
+                throw new IOException("different sizes");
+            small.add(d.small(RAW_SMALL, size, null));
+        }
+        final int sw = size[0], sh = size[1], w = width, h = height, turn = rotation;
+        HdrMerge.Plan plan = plan(small, sw, sh, r);
+        Result res = withStore(c, w, h, store -> {
+            int threads = threads();
+            ExecutorService pool = pool(threads);
+            try {
+                HdrMerge.Accumulator acc = new HdrMerge.Accumulator(plan, w, h, store);
+                int hw = w/2, hh = h/2;
+                byte[] refHalf = null;
+                FineAlign.Patches patches = null;
+                int range = Math.max(3, (int)Math.ceil(hw/(double)sw)+2);
+                for(int frame : order(plan)) {
+                    DngRaw d = dng(c, dngs.get(frame));
+                    byte[] half = new byte[hw*hh];
+                    d.small(RAW_SMALL, new int[2], half);
+                    if( frame == plan.reference ) {
+                        refHalf = half;
+                        patches = FineAlign.choose(refHalf, hw, hh, range+2);
+                        plan.setFine(frame, 0, 0, true);
+                    }
+                    else {
+                        int[] f = FineAlign.refine(refHalf, half, hw, hh, patches, FineAlign.exposureTable(plan.gain(frame)),
+                                plan.coarseX(frame, hw), plan.coarseY(frame, hh), range);
+                        plan.setFine(frame, f[0]*2, f[1]*2, f[2] == 1);
+                    }
+                    final int current = frame;
+                    rows(pool, threads, h, (from, to) -> {
+                        HdrMerge.Accumulator.Worker worker = acc.worker();
+                        DngRaw.Developer dev = d.developer();
+                        float[] rgb = new float[w*3], level = new float[w];
+                        for(int y=from;y<to;y++) {
+                            dev.row(acc.sourceRow(current, y), rgb, level);
+                            worker.addLinear(current, rgb, level, y);
+                        }
+                    });
+                }
+                return finish(pool, threads, acc, plan, w, h, r, small, sw, sh);
+            }
+            finally {
+                pool.shutdown();
+            }
+        });
+        if( turn != 0 ) {
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(turn);
+            Bitmap turned = Bitmap.createBitmap(res.bitmap, 0, 0, w, h, m, true);
+            if( turned != res.bitmap )
+                res.bitmap.recycle();
+            res.bitmap = turned;
+        }
+        return res;
+    }
+
+    static File workFile(Context c) {
+        return new File(c.getCacheDir(), "merge.jpg");
+    }
+
+    static void writeWorkFile(Bitmap b, File f) throws IOException {
+        try( OutputStream o = new FileOutputStream(f) ) {
+            if( !b.compress(Bitmap.CompressFormat.JPEG, 98, o) )
+                throw new IOException("cannot write");
+        }
+    }
+}

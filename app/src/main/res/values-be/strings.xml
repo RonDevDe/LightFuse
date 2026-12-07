@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">паўтарыць ісці да</string>
+    <string name="exposure_compensation">Кампенсацыя экспазіцыі</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Адлегласць факусоўкі</string>
+    <string name="infinite">Бясконцы</string>
+    <string name="front_camera">Пярэдняя камера</string>
+    <string name="back_camera">Задняя камера</string>
+    <string name="cancelled_timer">Таймер быў скасаваны</string>
+    <string name="cancelled_repeat_mode">Рэжым серыйнай здымкі быў скасаваны</string>
+    <string name="started_timer">Таймер работы</string>
+    <string name="location_not_available">Становішча ў GPS не вызначана</string>
+    <string name="white_balance">Баланс белага</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Мікрафон не даступны</string>
+    <string name="flash_off">Выбліск быў выключаны</string>
+    <string name="flash_auto">Аўтаматычна</string>
+    <string name="flash_on">Выбліск быў уключаны</string>
+    <string name="flash_torch">Асвятленне</string>
+    <string name="flash_red_eye">Чырвоныя вочы</string>
+</resources>

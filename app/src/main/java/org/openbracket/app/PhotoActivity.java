@@ -1,0 +1,574 @@
+/* OpenBracket - GPLv3 or later, see gpl-3.0.txt */
+package org.openbracket.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import net.sourceforge.opencamera.R;
+import org.openbracket.core.GeoCoord;
+import org.openbracket.core.PhotoItem;
+import org.openbracket.core.SeriesName;
+
+import java.io.File;
+import java.io.IOException;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Single photo: details, tags, favourite, location, sharing. */
+public final class PhotoActivity extends Activity {
+    private static final String EXTRA_ID = "id";
+    private static final int REQ_MAP = 1, REQ_DELETE = 2, REQ_RENAME = 3;
+    private static final String EXTRA_FULL = "full";
+    /** Order of the gallery the photo was opened from, for swiping. */
+    static List<Long> sequence = new ArrayList<>();
+    private FrameLayout full;
+    private ImageView fullImage;
+    private String renameTo;
+    private LinearLayout bar;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private PhotoItem item;
+    private ImageView image;
+    private TextView details, place;
+    private LinearLayout tagRow;
+    private Button favorite;
+    private EditText coordField; // open place dialog
+    private volatile boolean destroyed;
+
+    static void open(Activity a, PhotoItem p) {
+        a.startActivity(new Intent(a, PhotoActivity.class).putExtra(EXTRA_ID, p.id));
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        long id = getIntent().getLongExtra(EXTRA_ID, -1);
+        final PhotoItem found = find(id);
+        if( found == null ) {
+            finish();
+            return;
+        }
+        item = found;
+        LinearLayout root = Ui.column(this);
+        bar = Ui.topBar(this, item.name);
+        bar.addView(Ui.chip(this, "✎", false, v -> askRename()));
+        bar.addView(Ui.chipGap(this));
+        favorite = Ui.chip(this, "", item.favorite, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                item.favorite = !item.favorite;
+                PhotoDb.get(PhotoActivity.this).setFavorite(item.id, item.favorite);
+                renderFavorite();
+            }
+        });
+        bar.addView(favorite);
+        root.addView(bar);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = Ui.column(this);
+        image = new ImageView(this);
+        image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setBackgroundColor(0xFF000000);
+        image.setContentDescription(item.name);
+        final android.view.GestureDetector swipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(android.view.MotionEvent e) { return true; }
+            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                setFull(full.getVisibility() != View.VISIBLE);
+                return true;
+            }
+            @Override public boolean onFling(android.view.MotionEvent a, android.view.MotionEvent b, float vx, float vy) {
+                if( a == null || Math.abs(vx) < Math.abs(vy)*1.5f || Math.abs(b.getX()-a.getX()) < Ui.dp(PhotoActivity.this, 60) )
+                    return false;
+                neighbour(vx < 0 ? 1 : -1);
+                return true;
+            }
+        });
+        View.OnTouchListener touch = (v, e) -> swipe.onTouchEvent(e);
+        image.setOnTouchListener(touch);
+        body.addView(image, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 340)));
+        LinearLayout info = Ui.column(this);
+        int p = Ui.dp(this, 16);
+        info.setPadding(p, Ui.dp(this, 12), p, p);
+        details = Ui.text(this, "", 13, Ui.MUTED);
+        info.addView(details);
+        info.addView(Ui.text(this, getString(R.string.ob_tags), 13, Ui.MUTED), Ui.margins(this, Ui.WRAP, Ui.WRAP, 0, 0, 14, 0, 0));
+        body.addView(info);
+        tagRow = Ui.chipRow(this, body);
+        LinearLayout loc = Ui.column(this);
+        loc.setPadding(p, Ui.dp(this, 6), p, 0);
+        place = Ui.text(this, "", 14, Ui.TEXT);
+        loc.addView(place);
+        LinearLayout locButtons = Ui.row(this);
+        locButtons.addView(Ui.button(this, getString(R.string.ob_place_edit), false, new View.OnClickListener() {
+            @Override public void onClick(View v) { editPlace(); }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 0, 8, 4, 0));
+        locButtons.addView(Ui.button(this, getString(R.string.ob_place_remove), false, new View.OnClickListener() {
+            @Override public void onClick(View v) { removeLocation(); }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 4, 8, 0, 0));
+        loc.addView(locButtons);
+        loc.addView(Ui.button(this, getString(R.string.ob_show_on_map), false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if( item.hasLocation() )
+                    MapActivity.show(PhotoActivity.this, item.lat, item.lon);
+                else
+                    Toast.makeText(PhotoActivity.this, R.string.ob_place_none, Toast.LENGTH_SHORT).show();
+            }
+        }), Ui.margins(this, Ui.MATCH, Ui.WRAP, 0, 0, 6, 0, 0));
+        body.addView(loc);
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
+        LinearLayout actions = Ui.row(this);
+        actions.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 10));
+        actions.addView(Ui.button(this, getString(R.string.ob_edit), true, new View.OnClickListener() {
+            @Override public void onClick(View v) { EditActivity.open(PhotoActivity.this, item); }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 0, 0, 4, 0));
+        actions.addView(Ui.button(this, getString(R.string.ob_originals), false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(PhotoActivity.this, GalleryActivity.class).putExtra(GalleryActivity.EXTRA_SERIES, SeriesName.parse(item.name).base));
+            }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 2, 0, 2, 0));
+        actions.addView(Ui.button(this, getString(R.string.ob_share), false, new View.OnClickListener() {
+            @Override public void onClick(View v) { chooseShare(); }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 2, 0, 2, 0));
+        actions.addView(Ui.button(this, getString(R.string.ob_delete), false, new View.OnClickListener() {
+            @Override public void onClick(View v) { confirmDelete(); }
+        }), Ui.margins(this, 0, Ui.WRAP, 1, 4, 0, 0, 0));
+        root.addView(actions);
+        FrameLayout container = new FrameLayout(this);
+        container.addView(root, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        full = new FrameLayout(this);
+        full.setBackgroundColor(0xFF000000);
+        fullImage = new ImageView(this);
+        fullImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        fullImage.setContentDescription(item.name);
+        fullImage.setOnTouchListener(touch);
+        full.addView(fullImage, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        Button back = Ui.chip(this, "‹ " + getString(R.string.ob_back), false, v -> setFull(false));
+        full.addView(back, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, android.view.Gravity.TOP|android.view.Gravity.START));
+        full.setVisibility(View.GONE);
+        container.addView(full, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        Ui.setRoot(this, container);
+        if( getIntent().getBooleanExtra(EXTRA_FULL, false) )
+            setFull(true);
+        renderFavorite();
+        renderTags();
+        renderPlace();
+        loadImage();
+    }
+
+    private void setFull(boolean on) {
+        full.setVisibility(on ? View.VISIBLE : View.GONE);
+        if( on )
+            fullImage.setImageDrawable(image.getDrawable());
+    }
+
+    /** Next or previous photo of the gallery. */
+    private void neighbour(int step) {
+        int i = sequence.indexOf(item.id);
+        if( i < 0 || i+step < 0 || i+step >= sequence.size() )
+            return;
+        startActivity(new Intent(this, PhotoActivity.class).putExtra(EXTRA_ID, (long)sequence.get(i+step)).putExtra(EXTRA_FULL, full.getVisibility() == View.VISIBLE));
+        overridePendingTransition(step > 0 ? android.R.anim.fade_in : android.R.anim.fade_in, android.R.anim.fade_out);
+        finish();
+    }
+
+    private void askRename() {
+        int dot = item.name.lastIndexOf('.');
+        final String extension = dot > 0 ? item.name.substring(dot) : "";
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(dot > 0 ? item.name.substring(0, dot) : item.name);
+        new AlertDialog.Builder(this).setTitle(R.string.ob_rename).setView(e).setPositiveButton(android.R.string.ok, (d, w) -> {
+            String n = e.getText().toString().trim().replaceAll("[/\\\\:*?\"<>|]", "-");
+            if( !n.isEmpty() )
+                rename(n + extension);
+        }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void rename(String name) {
+        Uri u = MediaRepo.uri(item.id);
+        try {
+            MediaRepo.rename(this, u, name);
+            item.name = name;
+            ((TextView)bar.getChildAt(1)).setText(name);
+        }
+        catch(SecurityException e) {
+            if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+                renameTo = name;
+                try {
+                    startIntentSenderForResult(MediaStore.createWriteRequest(getContentResolver(), Collections.singletonList(u)).getIntentSender(), REQ_RENAME, null, 0, 0, 0);
+                    return;
+                }
+                catch(IntentSender.SendIntentException ignored) { }
+            }
+            Toast.makeText(this, R.string.ob_rename_failed, Toast.LENGTH_LONG).show();
+        }
+        catch(RuntimeException e) {
+            Toast.makeText(this, R.string.ob_rename_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private PhotoItem find(long id) {
+        PhotoItem p = MediaRepo.queryOne(this, id);
+        if( p != null ) {
+            List<PhotoItem> one = new ArrayList<>();
+            one.add(p);
+            PhotoDb.get(this).merge(one);
+        }
+        return p;
+    }
+
+    private void loadImage() {
+        final Context app = getApplicationContext();
+        final long id = item.id;
+        final String size = android.text.format.Formatter.formatShortFileSize(this, item.size);
+        final String date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(item.date));
+        final PhotoItem photo = item;
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                Bitmap decoded = null;
+                try {
+                    decoded = MediaRepo.decode(app, MediaRepo.uri(id), 1600);
+                }
+                catch(IOException | RuntimeException | OutOfMemoryError ignored) { }
+                final Bitmap b = decoded;
+                final MediaRepo.Info i = MediaRepo.readInfo(app, MediaRepo.uri(id));
+                String dims = null;
+                try {
+                    int[] wh = MediaRepo.size(app, MediaRepo.uri(id));
+                    int turn = MediaRepo.exifRotation(app, MediaRepo.uri(id));
+                    int w = turn % 180 == 0 ? wh[0] : wh[1], h = turn % 180 == 0 ? wh[1] : wh[0];
+                    if( w > 0 && h > 0 )
+                        dims = String.format(java.util.Locale.GERMANY, "%d × %d Pixel · %.1f MP", w, h, w*(double)h/1e6);
+                }
+                catch(IOException | RuntimeException ignored) { }
+                final String pixels = dims;
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if( destroyed )
+                            return;
+                        if( b != null ) {
+                            image.setImageBitmap(b);
+                            if( full.getVisibility() == View.VISIBLE )
+                                fullImage.setImageBitmap(b);
+                        }
+                        StringBuilder s = new StringBuilder(date).append(" · ").append(size);
+                        if( pixels != null )
+                            s.append('\n').append(pixels);
+                        if( i.model != null )
+                            s.append('\n').append(i.make == null ? "" : i.make + " ").append(i.model);
+                        if( i.exposure != null || i.iso != null )
+                            s.append('\n').append(exposure(i));
+                        details.setText(s);
+                        if( !photo.hasLocation() && !Double.isNaN(i.lat) ) {
+                            photo.lat = i.lat;
+                            photo.lon = i.lon;
+                            photo.manual = i.manual;
+                            renderPlace();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static String exposure(MediaRepo.Info i) {
+        StringBuilder s = new StringBuilder();
+        if( i.exposure != null ) {
+            try {
+                double t = Double.parseDouble(i.exposure);
+                s.append(t > 0 && t < 1 ? "1/" + Math.round(1.0/t) + " s" : t + " s");
+            }
+            catch(NumberFormatException e) {
+                s.append(i.exposure);
+            }
+        }
+        if( i.iso != null )
+            s.append(s.length() > 0 ? " · " : "").append("ISO ").append(i.iso);
+        if( i.fNumber != null )
+            s.append(s.length() > 0 ? " · " : "").append("f/").append(i.fNumber);
+        return s.toString();
+    }
+
+    private void renderFavorite() {
+        favorite.setText(item.favorite ? "♥" : "♡");
+        favorite.setTextColor(item.favorite ? Ui.ACCENT : Ui.TEXT);
+        favorite.setContentDescription(getString(R.string.ob_filter_favorites));
+    }
+
+    private void renderTags() {
+        tagRow.removeAllViews();
+        List<String> names = new ArrayList<>(PhotoDb.get(this).allTags());
+        for(String t : item.tags) {
+            if( !names.contains(t) )
+                names.add(t);
+        }
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        for(final String t : names) {
+            final boolean on = item.tags.contains(t);
+            tagRow.addView(Ui.chip(this, t, on, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    PhotoDb db = PhotoDb.get(PhotoActivity.this);
+                    if( on ) {
+                        db.removeTag(item.id, t);
+                        item.tags.remove(t);
+                    }
+                    else {
+                        db.addTag(item.id, t);
+                        item.tags.add(t);
+                    }
+                    renderTags();
+                }
+            }));
+            tagRow.addView(Ui.chipGap(this));
+        }
+        tagRow.addView(Ui.chip(this, "+ " + getString(R.string.ob_tag_add), false, new View.OnClickListener() {
+            @Override public void onClick(View v) { addTag(); }
+        }));
+    }
+
+    private void addTag() {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        new AlertDialog.Builder(this).setTitle(R.string.ob_tag_add).setView(e)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        String t = PhotoItem.normalizeTag(e.getText().toString());
+                        if( !t.isEmpty() && !item.tags.contains(t) ) {
+                            PhotoDb.get(PhotoActivity.this).addTag(item.id, t);
+                            item.tags.add(t);
+                            renderTags();
+                        }
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void renderPlace() {
+        String label;
+        if( item.hasLocation() ) {
+            label = (item.place != null ? item.place + "\n" : "") + GeoCoord.format(item.lat, item.lon) + "\n" +
+                    getString(item.manual ? R.string.ob_place_manual : R.string.ob_place_gps);
+        }
+        else
+            label = (item.place != null ? item.place + "\n" : "") + getString(R.string.ob_place_none);
+        place.setText(label);
+    }
+
+    private void editPlace() {
+        LinearLayout f = Ui.column(this);
+        int p = Ui.dp(this, 20);
+        f.setPadding(p, Ui.dp(this, 8), p, 0);
+        final EditText name = new EditText(this);
+        name.setHint(R.string.ob_place_name);
+        name.setSingleLine(true);
+        name.setText(item.place);
+        f.addView(name);
+        final EditText coords = new EditText(this);
+        coords.setHint(R.string.ob_place_coords);
+        coords.setSingleLine(true);
+        coords.setInputType(InputType.TYPE_CLASS_TEXT);
+        if( item.hasLocation() )
+            coords.setText(GeoCoord.format(item.lat, item.lon));
+        coordField = coords;
+        f.addView(coords);
+        f.addView(Ui.button(this, getString(R.string.ob_place_on_map), false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                MapActivity.pick(PhotoActivity.this, REQ_MAP, GeoCoord.parse(coords.getText().toString()));
+            }
+        }), Ui.margins(this, Ui.MATCH, Ui.WRAP, 0, 0, 8, 0, 0));
+        new AlertDialog.Builder(this).setTitle(R.string.ob_place_edit).setView(f)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        savePlace(name.getText().toString(), coords.getText().toString());
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void savePlace(String name, String coords) {
+        PhotoDb db = PhotoDb.get(this);
+        db.setPlace(item.id, name);
+        item.place = name.trim().isEmpty() ? null : name.trim();
+        String c = coords.trim();
+        if( !c.isEmpty() ) {
+            double[] ll = GeoCoord.parse(c);
+            if( ll == null ) {
+                Toast.makeText(this, R.string.ob_place_invalid, Toast.LENGTH_LONG).show();
+            }
+            else if( !item.hasLocation() || Math.abs(ll[0]-item.lat) > 1e-5 || Math.abs(ll[1]-item.lon) > 1e-5 ) {
+                item.lat = ll[0];
+                item.lon = ll[1];
+                item.manual = true;
+                db.setLocation(item.id, ll[0], ll[1], PhotoDb.SOURCE_MANUAL);
+                writeManual(ll[0], ll[1]);
+            }
+        }
+        renderPlace();
+    }
+
+    /** With metadata switched off the position stays in the local gallery only. */
+    private void writeManual(final double lat, final double lon) {
+        if( ObPrefs.metadataOff(this) ) {
+            Toast.makeText(this, R.string.ob_place_db_only, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final Context app = getApplicationContext();
+        final Uri u = MediaRepo.uri(item.id);
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                final boolean ok = "image/jpeg".equals(item.mime) && MediaRepo.writeManualLocation(app, u, lat, lon);
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if( !destroyed && !ok )
+                            Toast.makeText(PhotoActivity.this, R.string.ob_place_db_only, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void removeLocation() {
+        item.lat = Double.NaN;
+        item.lon = Double.NaN;
+        item.manual = false;
+        PhotoDb.get(this).setLocation(item.id, null, null, PhotoDb.SOURCE_NONE);
+        renderPlace();
+        final Context app = getApplicationContext();
+        final Uri u = MediaRepo.uri(item.id);
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                final boolean ok = "image/jpeg".equals(item.mime) && MediaRepo.removeLocation(app, u);
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if( !destroyed )
+                            Toast.makeText(PhotoActivity.this, ok ? R.string.ob_place_removed : R.string.ob_place_remove_failed, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void chooseShare() {
+        if( !"image/jpeg".equals(item.mime) ) {
+            shareOriginal();
+            return;
+        }
+        if( ObPrefs.metadataOff(this) ) {
+            shareClean();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.ob_share).setItems(
+                new String[]{getString(R.string.ob_share_clean), getString(R.string.ob_share_original)},
+                new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        if( w == 0 )
+                            shareClean();
+                        else
+                            shareOriginal();
+                    }
+                }).show();
+    }
+
+    private void send(Uri u, String mime) {
+        Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(i, getString(R.string.ob_share)));
+    }
+
+    private void shareOriginal() {
+        send(MediaRepo.uri(item.id), item.mime);
+    }
+
+    private void shareClean() {
+        final Context app = getApplicationContext();
+        final PhotoItem p = item;
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                File f = null;
+                try {
+                    ShareProvider.clear(app);
+                    f = MediaRepo.strippedCopy(app, p);
+                }
+                catch(IOException | RuntimeException ignored) { }
+                final File out = f;
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if( destroyed )
+                            return;
+                        if( out == null )
+                            Toast.makeText(PhotoActivity.this, R.string.ob_share_failed, Toast.LENGTH_LONG).show();
+                        else
+                            send(ShareProvider.uriFor(app, out), "image/jpeg");
+                    }
+                });
+            }
+        });
+    }
+
+    private void confirmDelete() {
+        new AlertDialog.Builder(this).setMessage(R.string.ob_delete_confirm)
+                .setPositiveButton(R.string.ob_delete, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { delete(); }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void delete() {
+        Uri u = MediaRepo.uri(item.id);
+        try {
+            if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+                startIntentSenderForResult(MediaStore.createDeleteRequest(getContentResolver(), Collections.singletonList(u)).getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+                return;
+            }
+            getContentResolver().delete(u, null, null);
+            deleted();
+        }
+        catch(IntentSender.SendIntentException | RuntimeException e) {
+            Toast.makeText(this, R.string.ob_delete_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void deleted() {
+        PhotoDb.get(this).delete(item.id);
+        finish();
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if( code == REQ_DELETE && result == RESULT_OK )
+            deleted();
+        else if( code == REQ_RENAME && result == RESULT_OK && renameTo != null )
+            rename(renameTo);
+        else if( code == REQ_MAP && result == RESULT_OK && data != null && coordField != null ) {
+            coordField.setText(GeoCoord.format(data.getDoubleExtra(MapActivity.EXTRA_LAT, 0), data.getDoubleExtra(MapActivity.EXTRA_LON, 0)));
+        }
+    }
+
+    @Override protected void onDestroy() {
+        destroyed = true;
+        worker.shutdown();
+        super.onDestroy();
+    }
+}

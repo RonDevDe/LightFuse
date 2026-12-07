@@ -1,0 +1,865 @@
+/* OpenBracket - GPLv3 or later, see gpl-3.0.txt */
+package org.openbracket.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.TextureView;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import net.sourceforge.opencamera.R;
+import net.sourceforge.opencamera.cameracontroller.CameraController;
+import net.sourceforge.opencamera.cameracontroller.RawImage;
+import net.sourceforge.opencamera.preview.Preview;
+import org.openbracket.core.FileNamer;
+import org.openbracket.core.NightTracker;
+import org.openbracket.core.PhotoItem;
+import org.openbracket.core.ZoneFinder;
+import org.openbracket.core.ZoneMeter;
+
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Camera screen of the design mockup: header above, controls on a transparent strip below. */
+public final class CameraActivity extends Activity implements ZoneOverlay.Listener {
+    private static final int REQ_CAMERA = 1, REQ_LOCATION = 2, REQ_AUDIO = 3;
+    private static final long METER_MS = 600;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final List<Uri> jpegs = new ArrayList<>(), allFiles = new ArrayList<>();
+    private Preview preview;
+    private ObCameraInterface bridge;
+    private ObLocation location;
+    private ZoneOverlay zones;
+    private LinearLayout header, lensRow, modeRow, autoRow;
+    private ImageView thumb;
+    private View shutter, shutterDot;
+    private ProgressBar busy;
+    private List<CameraList.Entry> cameras = new ArrayList<>();
+    private volatile String seriesBase;
+    private volatile boolean paused;
+    private boolean capturing, recording;
+
+    // night mode
+    private NightOverlay night;
+    private static final long NIGHT_MS = 150, NIGHT_TIMEOUT_MS = 6000;
+    private static final int NIGHT_W = 192;
+    private int[] nightRef, nightPoints = new int[0];
+    private int nightH;
+    private long steadySince = -1, stillSince = -1, nightPressed = -1;
+    private volatile float gyro;
+    private boolean nightSteady, nightStill;
+    private android.hardware.SensorManager sensors;
+    private final android.hardware.SensorEventListener gyroListener = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            float m = (float)Math.sqrt(e.values[0]*e.values[0]+e.values[1]*e.values[1]+e.values[2]*e.values[2]);
+            gyro = Math.max(m, gyro*0.8f); // keeps short jolts for a moment
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+
+    private boolean nightMode() {
+        return ObPrefs.MODE_NIGHT.equals(ObPrefs.mode(this));
+    }
+
+    private final Runnable nightLoop = new Runnable() {
+        @Override public void run() {
+            if( paused || !nightMode() )
+                return;
+            trackNight();
+            main.postDelayed(this, NIGHT_MS);
+        }
+    };
+
+    /** Follows the control points between preview frames and decides whether the phone is steady. */
+    private void trackNight() {
+        View v = preview.getView();
+        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 )
+            return;
+        int h = Math.max(1, NIGHT_W*v.getHeight()/v.getWidth());
+        Bitmap b = ((TextureView)v).getBitmap(NIGHT_W, h);
+        if( b == null )
+            return;
+        int[] px = new int[NIGHT_W*h];
+        b.getPixels(px, 0, NIGHT_W, 0, 0, NIGHT_W, h);
+        b.recycle();
+        for(int i=0;i<px.length;i++) {
+            int c = px[i];
+            px[i] = (54*((c>>16)&255) + 183*((c>>8)&255) + 19*(c&255))>>8;
+        }
+        long now = SystemClock.uptimeMillis();
+        double moved;
+        int[] offsets = new int[0];
+        boolean dark;
+        if( nightRef == null || nightH != h ) {
+            nightRef = px;
+            nightH = h;
+            nightPoints = NightTracker.pick(px, NIGHT_W, h);
+        }
+        dark = nightPoints.length == 0;
+        if( !dark ) {
+            offsets = NightTracker.track(nightRef, px, NIGHT_W, h, nightPoints, 8);
+            moved = NightTracker.movement(offsets);
+            if( moved > 5 ) { // start again from here, the old points are gone
+                nightRef = px;
+                nightPoints = NightTracker.pick(px, NIGHT_W, h);
+            }
+        }
+        else {
+            moved = gyro > 0.03f ? 2 : gyro > 0.006f ? 0.5 : 0;
+            if( nightRef != null && now % 3000 < NIGHT_MS ) // look again for points now and then
+                nightRef = null;
+        }
+        boolean steadyNow = moved < 0.75, stillNow = moved < 0.3 && gyro < 0.006f;
+        steadySince = steadyNow ? (steadySince < 0 ? now : steadySince) : -1;
+        stillSince = stillNow ? (stillSince < 0 ? now : stillSince) : -1;
+        if( !steadyNow ) {
+            nightRef = px; // the reference follows a moving phone
+            nightPoints = NightTracker.pick(px, NIGHT_W, h);
+        }
+        nightSteady = steadySince >= 0 && now-steadySince > 500;
+        nightStill = stillSince >= 0 && now-stillSince > 1500;
+        float scale = v.getWidth()/(float)NIGHT_W;
+        int[] loc = new int[2], over = new int[2];
+        v.getLocationOnScreen(loc);
+        night.getLocationOnScreen(over);
+        float ox = loc[0]-over[0], oy = loc[1]-over[1];
+        float[] ref = new float[nightPoints.length], cur = new float[nightPoints.length];
+        for(int i=0;i<nightPoints.length;i+=2) {
+            ref[i] = ox+nightPoints[i]*scale;
+            ref[i+1] = oy+nightPoints[i+1]*scale;
+            cur[i] = ref[i]+(i < offsets.length ? offsets[i] : 0)*scale;
+            cur[i+1] = ref[i+1]+(i+1 < offsets.length ? offsets[i+1] : 0)*scale;
+        }
+        String status;
+        int colour;
+        if( nightPressed >= 0 )
+            status = getString(R.string.ob_night_waiting);
+        else if( dark )
+            status = getString(R.string.ob_night_too_dark);
+        else
+            status = getString(nightStill ? R.string.ob_night_tripod : nightSteady ? R.string.ob_night_steady : R.string.ob_night_moving);
+        colour = nightSteady ? 0xFF4CD48A : 0xFFE5A23A;
+        night.show(ref, cur, status, colour);
+        if( nightPressed >= 0 && !capturing && (nightSteady || now-nightPressed > NIGHT_TIMEOUT_MS) ) {
+            nightPressed = -1;
+            startNight();
+        }
+    }
+
+    private void startNight() {
+        CameraController c = preview.getCameraController();
+        if( c == null || capturing )
+            return;
+        int frames = ObPrefs.nightFrames(this) | 1;
+        c.setExpoBracketingNImages(frames);
+        c.setExpoBracketingStops(2.0);
+        c.setExpoBracketingEvs(NightTracker.evs(frames, ObPrefs.nightDark(this)));
+        c.setNightMaxExposure((nightStill ? ObPrefs.nightStillMs(this) : ObPrefs.nightHandMs(this))*1000000L);
+        preview.takePicturePressed(false, false);
+    }
+
+    private final Runnable meter = new Runnable() {
+        @Override public void run() {
+            if( paused )
+                return;
+            if( zonesActive() ) {
+                layoutZones();
+                double[] ev = meterZones();
+                if( ev != null )
+                    zones.setEv(ev);
+            }
+            main.postDelayed(this, METER_MS);
+        }
+    };
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R )
+            getWindow().setDecorFitsSystemWindows(false);
+        else
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        location = new ObLocation(this);
+        bridge = new ObCameraInterface(this, location);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        FrameLayout holder = new FrameLayout(this);
+        root.addView(holder, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        zones = new ZoneOverlay(this, this);
+        root.addView(zones, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        night = new NightOverlay(this);
+        night.setVisibility(View.GONE);
+        root.addView(night, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        sensors = (android.hardware.SensorManager)getSystemService(SENSOR_SERVICE);
+
+        header = Ui.row(this);
+        header.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        root.addView(header, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
+
+        LinearLayout bottom = Ui.column(this);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 8));
+        autoRow = Ui.row(this);
+        autoRow.setGravity(Gravity.CENTER);
+        bottom.addView(autoRow, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+        HorizontalScrollView lensScroll = new HorizontalScrollView(this);
+        lensScroll.setHorizontalScrollBarEnabled(false);
+        lensRow = Ui.row(this);
+        lensScroll.addView(lensRow);
+        bottom.addView(lensScroll, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+        modeRow = Ui.row(this);
+        modeRow.setGravity(Gravity.CENTER);
+        bottom.addView(modeRow, Ui.margins(this, Ui.WRAP, Ui.WRAP, 0, 0, 2, 0, 2));
+        LinearLayout shutterRow = Ui.row(this);
+        thumb = new ImageView(this);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumb.setBackground(rounded(0x66000000, 0x66FFFFFF, 8));
+        thumb.setClipToOutline(true);
+        thumb.setContentDescription(getString(R.string.ob_gallery));
+        thumb.setOnClickListener(v -> startActivity(new Intent(this, GalleryActivity.class)));
+        shutterRow.addView(thumb, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        FrameLayout shutterBox = new FrameLayout(this);
+        shutter = new View(this);
+        shutter.setBackground(ring());
+        shutter.setContentDescription(getString(R.string.ob_shutter));
+        shutter.setOnClickListener(v -> pressShutter());
+        shutterBox.addView(shutter, new FrameLayout.LayoutParams(Ui.dp(this, 68), Ui.dp(this, 68), Gravity.CENTER));
+        shutterDot = new View(this);
+        shutterDot.setBackground(dot(Ui.ACCENT));
+        FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52), Gravity.CENTER);
+        shutterBox.addView(shutterDot, dotParams);
+        shutterDot.setClickable(false);
+        busy = new ProgressBar(this);
+        busy.setVisibility(View.GONE);
+        shutterBox.addView(busy, new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.CENTER));
+        shutterRow.addView(shutterBox, Ui.margins(this, 0, Ui.dp(this, 72), 1, 0, 0, 0, 0));
+        Button flip = roundButton("↻", v -> flipCamera());
+        flip.setContentDescription(getString(R.string.ob_flip));
+        shutterRow.addView(flip, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        bottom.addView(shutterRow, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        root.addView(bottom, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM));
+
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int top, end;
+            if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                top = i.top;
+                end = i.bottom;
+            }
+            else {
+                top = in.getSystemWindowInsetTop();
+                end = in.getSystemWindowInsetBottom();
+            }
+            header.setPadding(Ui.dp(this, 8), top+Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+            bottom.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), end+Ui.dp(this, 8));
+            // the picture starts below the header, as in the mockup
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams)holder.getLayoutParams();
+            p.topMargin = top+Ui.dp(this, 48);
+            holder.setLayoutParams(p);
+            return in;
+        });
+        setContentView(root);
+        preview = new Preview(bridge, holder);
+    }
+
+    private GradientDrawable rounded(int fill, int stroke, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(Ui.dp(this, radius));
+        g.setStroke(Ui.dp(this, 1), stroke);
+        return g;
+    }
+
+    private GradientDrawable ring() {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(Color.TRANSPARENT);
+        g.setStroke(Ui.dp(this, 4), 0xFFF2F3F4);
+        return g;
+    }
+
+    private GradientDrawable dot(int colour) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(colour);
+        return g;
+    }
+
+    private Button roundButton(String text, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Ui.TEXT);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setStateListAnimator(null);
+        GradientDrawable g = dot(0x66000000);
+        g.setStroke(Ui.dp(this, 1), 0x66FFFFFF);
+        b.setBackground(g);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** Small chip that stays readable on top of the picture. */
+    private Button glassChip(CharSequence text, boolean on, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTextColor(on ? Ui.ACCENT_TEXT : Ui.TEXT);
+        b.setMinHeight(Ui.dp(this, 36));
+        b.setMinimumHeight(Ui.dp(this, 36));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        b.setStateListAnimator(null);
+        b.setBackground(rounded(on ? 0x99301F0A : 0x66000000, on ? Ui.ACCENT : 0x55FFFFFF, 18));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams gap() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.WRAP, Ui.dp(this, 40));
+        p.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
+        return p;
+    }
+
+    private void rebuildHeader() {
+        header.removeAllViews();
+        Button settings = roundButton("⚙", v -> startActivity(new Intent(this, SettingsActivity.class)));
+        settings.setContentDescription(getString(R.string.ob_settings));
+        header.addView(settings, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
+        View spacer = new View(this);
+        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        boolean video = ObPrefs.MODE_VIDEO.equals(ObPrefs.mode(this));
+        if( ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) ) {
+            header.addView(glassChip(MergeOptionsUi.seriesLabel(this, ObPrefs.series(this), ObPrefs.doubleShot(this)), ObPrefs.doubleShot(this) || ObPrefs.series(this) != 3,
+                    v -> MergeOptionsUi.chooseSeries(this, () -> { rebuildHeader(); reopen(); })), gap());
+        }
+        else if( nightMode() ) {
+            header.addView(glassChip(ObPrefs.nightFrames(this) + "×", true, v -> startActivity(new Intent(this, SettingsActivity.class))), gap());
+        }
+        if( !video ) {
+            header.addView(glassChip(ObPrefs.raw(this) ? "RAW+JPEG" : "JPEG", ObPrefs.raw(this), v -> {
+                ObPrefs.setFlag(this, ObPrefs.RAW, !ObPrefs.raw(this));
+                reopen();
+            }), gap());
+        }
+        List<String> flashes = preview.getSupportedFlashValues();
+        if( flashes != null && flashes.size() > 1 ) {
+            String f = preview.getCurrentFlashValue();
+            header.addView(glassChip(flashLabel(f), f != null && !"flash_off".equals(f), v -> {
+                preview.cycleFlash(true, true);
+                rebuildHeader();
+            }), gap());
+        }
+        boolean locationOn = ObPrefs.location(this);
+        Button loc = glassChip(getString(locationOn ? R.string.ob_location_on : R.string.ob_location_off), locationOn, v -> toggleLocation());
+        header.addView(loc, gap());
+    }
+
+    private String flashLabel(String f) {
+        if( f != null && f.endsWith("auto") )
+            return getString(R.string.ob_flash_auto);
+        if( f != null && f.endsWith("_on") )
+            return getString(R.string.ob_flash_on);
+        return getString(R.string.ob_flash_off);
+    }
+
+    private void toggleLocation() {
+        if( ObPrefs.metadataOff(this) ) {
+            Toast.makeText(this, R.string.ob_location_blocked, Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean on = !ObPrefs.flag(this, ObPrefs.LOCATION, false);
+        ObPrefs.setFlag(this, ObPrefs.LOCATION, on);
+        if( on && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED ) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            return;
+        }
+        applyLocation();
+    }
+
+    private void applyLocation() {
+        if( ObPrefs.location(this) )
+            location.start();
+        else
+            location.stop();
+        rebuildHeader();
+    }
+
+    private void rebuildModes() {
+        modeRow.removeAllViews();
+        String[][] modes = {{ObPrefs.MODE_PHOTO, getString(R.string.ob_mode_photo)}, {ObPrefs.MODE_HDR, "HDR"}, {ObPrefs.MODE_NIGHT, getString(R.string.ob_mode_night)}, {ObPrefs.MODE_VIDEO, getString(R.string.ob_mode_video)}};
+        String current = ObPrefs.mode(this);
+        for(String[] m : modes) {
+            if( (ObPrefs.MODE_HDR.equals(m[0]) || ObPrefs.MODE_NIGHT.equals(m[0])) && !preview.supportsExpoBracketing() )
+                continue;
+            boolean on = m[0].equals(current);
+            TextView t = Ui.text(this, m[1], 14, on ? Ui.ACCENT_TEXT : Ui.TEXT);
+            t.setShadowLayer(4, 0, 1, 0xCC000000);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+            t.setOnClickListener(v -> setMode(m[0]));
+            modeRow.addView(t, new LinearLayout.LayoutParams(Ui.WRAP, Ui.dp(this, 36)));
+        }
+    }
+
+    private void rebuildLenses() {
+        lensRow.removeAllViews();
+        String current = ObPrefs.camera(this);
+        CameraList.Entry active = CameraList.find(cameras, current);
+        boolean front = active != null && active.front;
+        for(CameraList.Entry e : CameraList.byFactor(cameras)) {
+            if( e.front != front || !CameraList.shown(this, e) )
+                continue;
+            String n = ObPrefs.cameraName(this, e.key);
+            lensRow.addView(glassChip(n != null ? n : e.zoomLabel, e.key.equals(current), v -> switchCamera(e)), gap());
+        }
+        String size = sizeText();
+        lensRow.addView(glassChip(size, false, v -> startActivity(new Intent(this, CamerasActivity.class))), gap());
+    }
+
+    private String sizeText() {
+        CameraController c = preview.getCameraController();
+        if( c == null )
+            return "";
+        CameraController.Size s = c.getPictureSize();
+        return s == null ? "" : String.format(Locale.GERMANY, "%.1f MP", s.width*(double)s.height/1e6);
+    }
+
+    private void setMode(String mode) {
+        if( capturing || recording || mode.equals(ObPrefs.mode(this)) )
+            return;
+        boolean wasVideo = ObPrefs.MODE_VIDEO.equals(ObPrefs.mode(this));
+        ObPrefs.setMode(this, mode);
+        if( wasVideo != ObPrefs.MODE_VIDEO.equals(mode) )
+            preview.switchVideo(false, false); // reopens the camera itself
+        else
+            reopen();
+    }
+
+    private void reopen() {
+        if( capturing || recording )
+            return;
+        preview.reopenCamera();
+    }
+
+    private void switchCamera(CameraList.Entry e) {
+        if( capturing || recording || e.key.equals(ObPrefs.camera(this)) )
+            return;
+        ObPrefs.setCamera(this, e.key);
+        bridge.loadCamera();
+        preview.setCamera(e.index, e.physicalId);
+    }
+
+    private void flipCamera() {
+        CameraList.Entry active = CameraList.find(cameras, ObPrefs.camera(this));
+        if( active == null )
+            return;
+        for(CameraList.Entry e : cameras) {
+            if( e.front != active.front && CameraList.shown(this, e) ) {
+                switchCamera(e);
+                return;
+            }
+        }
+    }
+
+    /** Called by the engine when the camera is ready. */
+    void onCameraReady() {
+        rebuildHeader();
+        rebuildModes();
+        rebuildLenses();
+        boolean video = ObPrefs.MODE_VIDEO.equals(ObPrefs.mode(this));
+        shutterDot.setBackground(dot(video ? 0xFFE5484D : Ui.ACCENT));
+        if( (ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) || nightMode()) && !preview.supportsExpoBracketing() ) {
+            Toast.makeText(this, R.string.ob_no_hdr, Toast.LENGTH_LONG).show();
+            ObPrefs.setMode(this, ObPrefs.MODE_PHOTO);
+            main.post(this::reopen);
+            return;
+        }
+        zones.setVisibility(zonesActive() ? View.VISIBLE : View.GONE);
+        startNightTracking();
+        zones.setProposal(null);
+        rebuildAutoRow(false);
+        main.post(this::layoutZones);
+    }
+
+    private boolean zonesActive() {
+        return ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) && ObPrefs.zones(this) && preview.supportsExpoBracketing()
+                && preview.getView() instanceof TextureView;
+    }
+
+    private void rebuildAutoRow(boolean proposing) {
+        autoRow.removeAllViews();
+        if( !zonesActive() )
+            return;
+        if( proposing ) {
+            autoRow.addView(glassChip(getString(R.string.ob_zones_accept), true, v -> acceptZones()), gap());
+            autoRow.addView(glassChip(getString(R.string.ob_zones_reject), false, v -> {
+                zones.setProposal(null);
+                rebuildAutoRow(false);
+            }), gap());
+        }
+        else
+            autoRow.addView(glassChip(getString(R.string.ob_zones_auto), false, v -> proposeZones()), gap());
+    }
+
+    /** Analyses the picture and shows three suggested zones. */
+    private void proposeZones() {
+        View v = preview.getView();
+        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 )
+            return;
+        int w = 96, h = Math.max(1, 96*v.getHeight()/v.getWidth());
+        Bitmap b = ((TextureView)v).getBitmap(w, h);
+        if( b == null )
+            return;
+        int[] p = new int[w*h];
+        b.getPixels(p, 0, w, 0, 0, w, h);
+        b.recycle();
+        for(int i=0;i<p.length;i++) {
+            int c = p[i];
+            p[i] = (54*((c>>16)&255) + 183*((c>>8)&255) + 19*(c&255))>>8;
+        }
+        float[][] found = ZoneFinder.find(p, w, h);
+        if( found == null ) {
+            Toast.makeText(this, R.string.ob_zones_flat, Toast.LENGTH_LONG).show();
+            return;
+        }
+        zones.setProposal(found);
+        rebuildAutoRow(true);
+    }
+
+    private void acceptZones() {
+        zones.acceptProposal();
+        rebuildAutoRow(false);
+        onZoneTapped(zones.screenX(ZoneOverlay.MIDTONES), zones.screenY(ZoneOverlay.MIDTONES));
+    }
+
+    private void layoutZones() {
+        View v = preview.getView();
+        int[] a = new int[2], b = new int[2];
+        v.getLocationOnScreen(a);
+        zones.getLocationOnScreen(b);
+        float left = a[0]-b[0], top = a[1]-b[1];
+        zones.setFrame(left, top, left+v.getWidth(), top+v.getHeight());
+    }
+
+    private double mean(Bitmap b, float fx, float fy) {
+        int w = b.getWidth(), h = b.getHeight(), r = Math.max(2, w/12);
+        int cx = Math.round(fx*w), cy = Math.round(fy*h);
+        double sum = 0;
+        int n = 0;
+        for(int y=Math.max(0, cy-r);y<Math.min(h, cy+r);y++) {
+            for(int x=Math.max(0, cx-r);x<Math.min(w, cx+r);x++) {
+                int p = b.getPixel(x, y);
+                double l = 0.2126*ZoneMeter.toLinear(((p>>16)&255)/255.0) + 0.7152*ZoneMeter.toLinear(((p>>8)&255)/255.0) + 0.0722*ZoneMeter.toLinear((p&255)/255.0);
+                sum += l;
+                n++;
+            }
+        }
+        return n == 0 ? 0.18 : sum/n;
+    }
+
+    /** Exposure offsets from the live picture, or null when none is available. */
+    private double[] meterZones() {
+        View v = preview.getView();
+        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 )
+            return null;
+        Bitmap b = ((TextureView)v).getBitmap(96, Math.max(1, 96*v.getHeight()/v.getWidth()));
+        if( b == null )
+            return null;
+        double[] e = ZoneMeter.exposures(
+                mean(b, zones.zoneX(ZoneOverlay.HIGHLIGHTS), zones.zoneY(ZoneOverlay.HIGHLIGHTS)),
+                mean(b, zones.zoneX(ZoneOverlay.MIDTONES), zones.zoneY(ZoneOverlay.MIDTONES)),
+                mean(b, zones.zoneX(ZoneOverlay.SHADOWS), zones.zoneY(ZoneOverlay.SHADOWS)));
+        b.recycle();
+        return e;
+    }
+
+    @Override public void onZoneMoved() { }
+
+    /** Focus goes to the tapped zone, through the same path as a tap on the viewfinder. */
+    @Override public void onZoneTapped(float viewX, float viewY) {
+        View v = preview.getView();
+        int[] a = new int[2], b = new int[2];
+        v.getLocationOnScreen(a);
+        zones.getLocationOnScreen(b);
+        float x = viewX-(a[0]-b[0]), y = viewY-(a[1]-b[1]);
+        long t = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent up = MotionEvent.obtain(t, t+30, MotionEvent.ACTION_UP, x, y, 0);
+        preview.touchEvent(down);
+        preview.touchEvent(up);
+        down.recycle();
+        up.recycle();
+    }
+
+    private void pressShutter() {
+        if( ObPrefs.MODE_VIDEO.equals(ObPrefs.mode(this)) ) {
+            preview.takePicturePressed(false, false);
+            return;
+        }
+        if( capturing || preview.getCameraController() == null )
+            return;
+        CameraController c = preview.getCameraController();
+        Session.finish(this);
+        synchronized(jpegs) {
+            jpegs.clear();
+            allFiles.clear();
+        }
+        CameraList.Entry active = CameraList.find(cameras, ObPrefs.camera(this));
+        String modeTag = nightMode() ? "NACHT" : ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) ? "HDR" : "FOTO";
+        seriesBase = FileNamer.name(ObPrefs.namePattern(this), new Date(), modeTag, active == null ? null : active.zoomLabel)
+                + (nightMode() ? FileNamer.NIGHT : "");
+        c.setNightMaxExposure(0);
+        if( nightMode() ) {
+            if( ObPrefs.nightWait(this) && !nightSteady ) {
+                nightPressed = SystemClock.uptimeMillis();
+                busy.setVisibility(View.VISIBLE);
+            }
+            else
+                startNight();
+            return;
+        }
+        if( ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) ) {
+            double[] three = zonesActive() ? meterZones() : null;
+            int count = ObPrefs.series(this);
+            if( count == 0 )
+                count = three != null ? ZoneMeter.autoCount(three) : 3;
+            c.setExpoBracketingNImages(count);
+            c.setExpoBracketingStops(count-1.0);
+            c.setExpoBracketingEvs(three != null ? ZoneMeter.series(three, count) : null);
+        }
+        preview.takePicturePressed(false, false);
+    }
+
+    void onCaptureStarted() {
+        capturing = true;
+        runOnUiThread(() -> {
+            busy.setVisibility(View.VISIBLE);
+            shutter.setEnabled(false);
+        });
+    }
+
+    void onCameraBusy(boolean inOperation) { }
+
+    void onCaptureFailed() {
+        runOnUiThread(() -> {
+            capturing = false;
+            busy.setVisibility(View.GONE);
+            shutter.setEnabled(true);
+            Toast.makeText(this, R.string.ob_capture_failed, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private String relative() {
+        return ObPrefs.MODE_PHOTO.equals(ObPrefs.mode(this)) && !ObPrefs.editAfter(this) ? ObPrefs.relativeMain(this) : ObPrefs.relativeOriginals(this);
+    }
+
+    private String frameName(int i, int total, String extension) {
+        return total == 1 ? seriesBase + "." + extension : seriesBase + "_" + i + "." + extension;
+    }
+
+    /** Copies of the frames are written in the order they arrive, on one background thread. */
+    void onImages(List<byte[]> images, Date date) {
+        final List<byte[]> copy = new ArrayList<>(images);
+        final String relative = relative();
+        worker.execute(() -> {
+            try {
+                for(int i=0;i<copy.size();i++) {
+                    Uri u = CaptureStore.saveJpeg(this, copy.get(i), relative, frameName(i, copy.size(), "jpg"));
+                    synchronized(jpegs) {
+                        jpegs.add(u);
+                        allFiles.add(u);
+                    }
+                }
+            }
+            catch(IOException | RuntimeException e) {
+                main.post(this::onCaptureFailed);
+            }
+        });
+    }
+
+    void onRawImages(List<RawImage> raws) {
+        final List<RawImage> copy = new ArrayList<>(raws);
+        final String relative = relative();
+        worker.execute(() -> {
+            for(int i=0;i<copy.size();i++) {
+                RawImage r = copy.get(i);
+                try {
+                    Uri u = CaptureStore.saveRaw(this, r, relative, frameName(i, copy.size(), "dng"));
+                    synchronized(jpegs) {
+                        allFiles.add(u);
+                    }
+                }
+                catch(IOException | RuntimeException e) {
+                    main.post(this::onCaptureFailed);
+                }
+                finally {
+                    r.close();
+                }
+            }
+        });
+    }
+
+    /** All pictures of this shot have arrived: go on once they are stored. */
+    void onCaptureCompleted() {
+        worker.execute(() -> main.post(this::afterSaved));
+    }
+
+    private void afterSaved() {
+        capturing = false;
+        busy.setVisibility(View.GONE);
+        shutter.setEnabled(true);
+        ArrayList<Uri> frames;
+        ArrayList<Uri> files;
+        synchronized(jpegs) {
+            frames = new ArrayList<>(jpegs);
+            files = new ArrayList<>(allFiles);
+        }
+        loadThumb();
+        if( frames.isEmpty() || paused )
+            return;
+        boolean hdr = ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) || FileNamer.isNight(seriesBase);
+        if( !hdr && !ObPrefs.editAfter(this) )
+            return;
+        Session.start(this, seriesBase, files);
+        if( frames.size() > 1 )
+            ReviewActivity.open(this, frames, seriesBase);
+        else
+            EditActivity.openCapture(this, frames.get(0), seriesBase, false);
+    }
+
+    void onVideoState(boolean isRecording) {
+        runOnUiThread(() -> {
+            recording = isRecording;
+            shutterDot.setBackground(dot(isRecording ? 0xFFFFFFFF : 0xFFE5484D));
+            if( !isRecording )
+                loadThumb();
+        });
+    }
+
+    void askCameraPermission() {
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+    }
+
+    void askAudioPermission() {
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        boolean granted = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED;
+        if( code == REQ_CAMERA ) {
+            if( granted )
+                preview.retryOpenCamera();
+            else
+                Toast.makeText(this, R.string.ob_need_camera, Toast.LENGTH_LONG).show();
+        }
+        else if( code == REQ_LOCATION ) {
+            if( !granted )
+                ObPrefs.setFlag(this, ObPrefs.LOCATION, false);
+            applyLocation();
+        }
+        else if( code == REQ_AUDIO )
+            preview.retryOpenCamera();
+    }
+
+    private void loadThumb() {
+        final String bucket = ObPrefs.folder(this);
+        worker.execute(() -> {
+            PhotoItem latest = null;
+            for(PhotoItem p : MediaRepo.query(getApplicationContext(), bucket)) {
+                if( latest == null || p.date > latest.date )
+                    latest = p;
+            }
+            final Bitmap b = latest == null ? null : MediaRepo.thumbnail(getApplicationContext(), latest, Ui.dp(this, 96));
+            main.post(() -> thumb.setImageBitmap(b));
+        });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        paused = false;
+        cameras = CameraList.load(this);
+        bridge.loadCamera();
+        if( ObPrefs.location(this) )
+            location.start();
+        preview.onResume();
+        rebuildHeader(); // settings stay reachable even if the camera does not open
+        loadThumb();
+        main.postDelayed(meter, METER_MS);
+    }
+
+    private void startNightTracking() {
+        boolean on = nightMode() && preview.getView() instanceof TextureView;
+        night.setVisibility(on ? View.VISIBLE : View.GONE);
+        main.removeCallbacks(nightLoop);
+        nightRef = null;
+        nightPressed = -1;
+        if( sensors != null )
+            sensors.unregisterListener(gyroListener);
+        if( on ) {
+            android.hardware.Sensor g = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
+            if( g != null )
+                sensors.registerListener(gyroListener, g, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+            main.postDelayed(nightLoop, NIGHT_MS);
+        }
+    }
+
+    @Override protected void onPause() {
+        paused = true;
+        main.removeCallbacks(nightLoop);
+        nightPressed = -1;
+        if( sensors != null )
+            sensors.unregisterListener(gyroListener);
+        main.removeCallbacks(meter);
+        location.stop();
+        preview.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        preview.onDestroy();
+        worker.shutdown();
+        super.onDestroy();
+    }
+}

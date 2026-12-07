@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">ismétlések az indításhoz</string>
+    <string name="exposure_compensation">Expozíció kompenzáció</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Fókusztávolság</string>
+    <string name="infinite">Végtelen</string>
+    <string name="front_camera">Előlapi kamera</string>
+    <string name="back_camera">Hátlapi kamera</string>
+    <string name="cancelled_timer">Időzítő megszakítva</string>
+    <string name="cancelled_repeat_mode">Sorozatfelvétel megszakítva</string>
+    <string name="started_timer">Időzítő elindult</string>
+    <string name="location_not_available">A GPS helymeghatározás nem érhető el</string>
+    <string name="white_balance">Fehéregyensúly</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Mikrofon engedély nem érhető el</string>
+    <string name="seconds_abbreviation">mp</string>
+    <string name="video_no_free_space">Nincs elég szabad hely videofelvétel készítéséhez</string>
+    <string name="video_power_critical">Felvétel leállítva\nAz akkumulátorszint kritikusan alacsony</string>
+    <string name="video_pause">Videó szünetel</string>
+    <string name="video_resume">Videó folytatása</string>
+    <string name="flash_off">Vaku ki</string>
+    <string name="flash_auto">Vaku automata</string>
+    <string name="flash_on">Vaku be</string>
+    <string name="flash_torch">Zseblámpa</string>
+    <string name="flash_red_eye">Vörös szem</string>
+    <string name="flash_frontscreen_auto">Képernyő vaku automata</string>
+    <string name="flash_frontscreen_on">Képernyő vaku ki</string>
+</resources>

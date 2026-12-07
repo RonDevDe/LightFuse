@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:installLocation="auto">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- only used by the optional OpenStreetMap view, which is off by default -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+
+    <uses-feature android:name="android.hardware.camera" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/ObTheme"
+        android:largeHeap="true">
+        <activity
+            android:name="org.openbracket.app.CameraActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:screenOrientation="portrait"
+            android:launchMode="singleTop"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name="org.openbracket.app.ReviewActivity" android:label="@string/ob_review" android:exported="false" />
+        <activity android:name="org.openbracket.app.EditActivity" android:label="@string/ob_edit" android:exported="false" />
+        <activity android:name="org.openbracket.app.GalleryActivity" android:label="@string/ob_gallery" android:launchMode="singleTop" android:exported="false" />
+        <activity android:name="org.openbracket.app.PhotoActivity" android:label="@string/ob_photo" android:exported="false" />
+        <activity android:name="org.openbracket.app.MapActivity" android:label="@string/ob_map" android:exported="false" />
+        <activity android:name="org.openbracket.app.SettingsActivity" android:label="@string/ob_settings" android:exported="false" />
+        <activity android:name="org.openbracket.app.CamerasActivity" android:label="@string/ob_cameras" android:exported="false" />
+        <activity android:name="org.openbracket.app.DeviceCheckActivity" android:label="@string/ob_device_check" android:exported="false" />
+        <provider
+            android:name="org.openbracket.app.ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

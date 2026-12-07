@@ -1,0 +1,68 @@
+apply plugin: 'com.android.application'
+
+android {
+    compileSdk 35
+    compileOptions {
+        encoding = 'UTF-8'
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // OpenBracket: the build script passes the test key through these variables
+    signingConfigs {
+        if( System.getenv('OB_KEYSTORE') ) {
+            testKey {
+                storeFile file(System.getenv('OB_KEYSTORE'))
+                storePassword System.getenv('OB_KEYPASS')
+                keyAlias 'openbracket'
+                keyPassword System.getenv('OB_KEYPASS')
+            }
+        }
+    }
+
+    defaultConfig {
+        applicationId "org.lightfuse.camera"
+        minSdkVersion 29
+        targetSdkVersion 35
+        versionCode 6
+        versionName "0.4.0"
+        //compileSdkVersion 31 // needed to support appcompat:1.4.0 (which we need for emoji policy support, and not yet ready to target SDK 30)
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
+            if( System.getenv('OB_KEYSTORE') )
+                signingConfig signingConfigs.testKey
+        }
+    }
+
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    namespace 'net.sourceforge.opencamera'
+    buildFeatures {
+    }
+}
+
+dependencies {
+
+    //implementation 'androidx.activity:activity:1.9.3' // needed for EdgeToEdge.enable(this)
+
+    // appcompat version must be 1.4.0 or later to satisfy emoji policy!
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+
+    // needed to fix errors since upgrading to appcompat:1.7.0, see https://stackoverflow.com/questions/75263047/duplicate-class-in-kotlin-android
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.9.0"))
+
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+
+    implementation 'androidx.exifinterface:exifinterface:1.4.1'
+
+    testImplementation 'junit:junit:4.13.2'
+
+}
+

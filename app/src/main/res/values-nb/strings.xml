@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">omspillinger igjen</string>
+    <string name="exposure_compensation">Eksponeringskompensasjon</string>
+    <string name="fps"> bilder i sekundet</string>
+    <string name="focus_distance">Fokusdistanse</string>
+    <string name="infinite">Uendelig</string>
+    <string name="front_camera">Frontkamera</string>
+    <string name="back_camera">Bakkamera</string>
+    <string name="cancelled_timer">Nedtellingen er avbrutt.</string>
+    <string name="cancelled_repeat_mode">Avbrøt seriefotograferingsmodusen</string>
+    <string name="started_timer">Startet nedtelling</string>
+    <string name="location_not_available">GPS-posisjonen er ikke tilgjengelig.</string>
+    <string name="white_balance">Hvitbalanse</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Mikrofon-tillatelser er ikke tilgjengelige</string>
+    <string name="seconds_abbreviation">s</string>
+    <string name="video_no_free_space">Ikke nok ledig plass til å ta opp video</string>
+    <string name="video_power_critical">Videoen ble stoppet.\nBatterinivået er kritisk lavt.</string>
+    <string name="video_pause">Videoen ble pauset</string>
+    <string name="video_resume">Video ble fortsatt</string>
+    <string name="flash_off">Blits av</string>
+    <string name="flash_auto">Auto-blits</string>
+    <string name="flash_on">Blits på</string>
+    <string name="flash_torch">Fakkel</string>
+    <string name="flash_red_eye">Rødt øye</string>
+    <string name="flash_frontscreen_auto">Auto-skjermblits</string>
+    <string name="flash_frontscreen_on">Skjermblits på</string>
+</resources>

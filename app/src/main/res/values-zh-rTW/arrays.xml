@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="focus_mode_entries">
+        <item>自動對焦</item>
+        <item>無窮遠</item>
+        <item>微距對焦</item>
+        <item>鎖定焦點</item>
+        <item>手動對焦</item>
+        <item>固定對焦</item>
+        <item>EDOF對焦</item>
+        <item>持續對焦</item>
+        <item>持續對焦</item>
+    </string-array>
+    <string-array name="focus_mode_values">
+        <item>focus_mode_auto</item>
+        <item>focus_mode_infinity</item>
+        <item>focus_mode_macro</item>
+        <item>focus_mode_locked</item>
+        <item>focus_mode_manual2</item>
+        <item>focus_mode_fixed</item>
+        <item>focus_mode_edof</item>
+        <item>focus_mode_continuous_picture</item>
+        <item>focus_mode_continuous_video</item>
+    </string-array>
+</resources>

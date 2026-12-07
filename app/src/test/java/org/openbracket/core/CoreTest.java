@@ -1,0 +1,661 @@
+/* OpenBracket - GPLv3 or later, see gpl-3.0.txt */
+package org.openbracket.core;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+public class CoreTest {
+    private static void assertMatrix(float[] e, float[] a) {
+        assertArrayEquals(e, a, 1e-4f);
+    }
+
+    @Test public void neutralSlidersChangeNothing() {
+        assertMatrix(ColorAdjust.identity(), ColorAdjust.sliders(0, 0, 0, 0));
+    }
+
+    @Test public void concatAppliesInOrder() {
+        float[] m = ColorAdjust.concat(ColorAdjust.brightness(2f), ColorAdjust.contrast(0.5f));
+        float[] o = ColorAdjust.apply(m, 100, 100, 100);
+        // 100*2 = 200, then contrast around 127.5: 127.5 + (200-127.5)*0.5
+        assertEquals(163.75f, o[0], 0.01f);
+    }
+
+    @Test public void contrastKeepsMidGrey() {
+        assertEquals(127.5f, ColorAdjust.apply(ColorAdjust.contrast(1.5f), 127.5f, 127.5f, 127.5f)[1], 0.01f);
+    }
+
+    @Test public void saturationZeroIsGrey() {
+        float[] o = ColorAdjust.apply(ColorAdjust.saturation(0), 200, 40, 10);
+        assertEquals(o[0], o[1], 0.01f);
+        assertEquals(o[1], o[2], 0.01f);
+    }
+
+    @Test public void warmthRaisesRedAndLowersBlue() {
+        float[] o = ColorAdjust.apply(ColorAdjust.warmth(1), 100, 100, 100);
+        assertTrue(o[0] > 100 && o[2] < 100);
+        assertEquals(100f, o[1], 0.01f);
+    }
+
+    @Test public void hueRotationOfZeroIsIdentity() {
+        assertMatrix(ColorAdjust.identity(), ColorAdjust.hueRotate(0));
+    }
+
+    @Test public void strengthZeroIsIdentity() {
+        for(LookCatalog.Look l : LookCatalog.all())
+            assertMatrix(ColorAdjust.identity(), ColorAdjust.lerp(ColorAdjust.identity(), LookCatalog.matrix(l), 0f));
+    }
+
+    @Test public void catalogIsComplete() {
+        assertEquals(25, LookCatalog.all().size());
+        int n = 0;
+        for(int i=0;i<LookCatalog.N_CATEGORIES;i++) {
+            assertFalse(LookCatalog.inCategory(i).isEmpty());
+            n += LookCatalog.inCategory(i).size();
+        }
+        assertEquals(25, n);
+        float[] o = ColorAdjust.apply(LookCatalog.matrix(LookCatalog.byId("m1")), 200, 40, 10);
+        assertEquals(o[0], o[2], 0.01f);
+    }
+
+    private static byte[] jpeg() throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        o.write(new byte[]{(byte)0xFF,(byte)0xD8});
+        seg(o, 0xE0, "JFIF\0data");
+        seg(o, 0xE1, "Exif\0\0GPSSECRET");
+        seg(o, 0xE1, "http://ns.adobe.com/xap/1.0/\0SECRET");
+        seg(o, 0xE2, "ICC_PROFILE\0colour");
+        seg(o, 0xED, "Photoshop 3.0\0SECRET");
+        seg(o, 0xFE, "SECRET comment");
+        seg(o, 0xDB, "qtable");
+        seg(o, 0xDA, "scan");
+        o.write(new byte[]{1,2,(byte)0xFF,0,3,(byte)0xFF,(byte)0xD3,4});
+        o.write(new byte[]{(byte)0xFF,(byte)0xD9});
+        o.write("TRAILER SECRET".getBytes("ISO-8859-1"));
+        return o.toByteArray();
+    }
+
+    private static void seg(ByteArrayOutputStream o, int m, String s) throws Exception {
+        byte[] b = s.getBytes("ISO-8859-1");
+        o.write(0xFF); o.write(m); o.write((b.length+2)>>8); o.write((b.length+2)&255); o.write(b);
+    }
+
+    @Test public void stripperRemovesMetadataOnly() throws Exception {
+        String r = new String(JpegMetadataStripper.strip(jpeg()), "ISO-8859-1");
+        assertFalse(r.contains("SECRET"));
+        assertTrue(r.contains("ICC_PROFILE"));
+        assertTrue(r.contains("qtable"));
+        assertTrue(r.contains("JFIF"));
+        assertTrue(r.endsWith("ÿÙ"));
+        assertTrue(r.contains("\u0001\u0002ÿ\u0000\u0003ÿÓ\u0004"));
+    }
+
+    @Test(expected = java.io.IOException.class) public void stripperRejectsOtherFiles() throws Exception {
+        JpegMetadataStripper.strip(new byte[]{1,2,3,4});
+    }
+
+    @Test public void sharperFrameWins() {
+        int[] flat = new int[100], busy = new int[100];
+        for(int i=0;i<100;i++) {
+            flat[i] = 100;
+            busy[i] = (i*7)%2 == 0 ? 0 : 255;
+        }
+        double a = Sharpness.laplacianVariance(flat, 10, 10), b = Sharpness.laplacianVariance(busy, 10, 10);
+        assertTrue(b > a);
+        assertArrayEquals(new int[]{1, 3, 4}, Sharpness.bestOfPairs(new double[]{a, b, a, b, b, a}));
+    }
+
+    @Test public void seriesNames() {
+        assertEquals(SeriesName.Kind.ORIGINAL, SeriesName.parse("IMG_20261105_101500_2.jpg").kind);
+        assertEquals("IMG_20261105_101500", SeriesName.parse("IMG_20261105_101500_2.dng").base);
+        assertEquals(SeriesName.Kind.RESULT, SeriesName.parse("IMG_20261105_101500_HDR.jpg").kind);
+        assertEquals(SeriesName.Kind.VARIANT, SeriesName.parse("IMG_20261105_101500_HDR_V1777.jpg").kind);
+        assertEquals("IMG_20261105_101500", SeriesName.parse("IMG_20261105_101500_HDR_V1777.jpg").base);
+        assertEquals("IMG_a_HDR_V5.jpg", SeriesName.variantName("IMG_a_HDR.jpg", 5));
+        assertEquals("IMG_a_HDR_V6.jpg", SeriesName.variantName("IMG_a_HDR_V5.jpg", 6));
+    }
+
+    @Test public void coordinates() {
+        assertArrayEquals(new double[]{54.08, 12.13}, GeoCoord.parse("54.08, 12.13"), 1e-9);
+        assertArrayEquals(new double[]{54.08, 12.13}, GeoCoord.parse("54,08 12,13"), 1e-9);
+        assertArrayEquals(new double[]{54.08, 12.13}, GeoCoord.parse("54,08; 12,13"), 1e-9);
+        assertArrayEquals(new double[]{54.08, -12.13}, GeoCoord.parse("54.08,-12.13"), 1e-9);
+        assertArrayEquals(new double[]{54.08, 12.13}, GeoCoord.parse(GeoCoord.format(54.08, 12.13)), 1e-9);
+        assertNull(GeoCoord.parse("91, 0"));
+        assertNull(GeoCoord.parse("hallo"));
+        assertNull(GeoCoord.parse(""));
+    }
+
+    @Test public void tileMaths() {
+        assertEquals(0.5, TileMath.lonToX(0), 1e-12);
+        assertEquals(0.5, TileMath.latToY(0), 1e-12);
+        assertEquals(54.08, TileMath.yToLat(TileMath.latToY(54.08)), 1e-9);
+        assertEquals(12.13, TileMath.xToLon(TileMath.lonToX(12.13)), 1e-9);
+        assertEquals(3, TileMath.wrap(-1, 2));
+        assertEquals(0, TileMath.wrap(4, 2));
+        assertEquals("https://t/1/2/3.png", TileMath.tileUrl("https://t/{z}/{x}/{y}.png", 1, 2, 3));
+        assertFalse(TileMath.isValidTemplate("http://t/{z}/{x}/{y}.png"));
+    }
+
+    @Test public void tilesAreKeptAtLeastSevenDays() {
+        long now = 1000000L, week = TileMath.MIN_CACHE_MS;
+        assertEquals(now+week, TileMath.expiry("max-age=60", 0, now));
+        assertEquals(now+week*2000L/1000L, TileMath.expiry("public, max-age=" + week*2/1000, 0, now));
+        assertEquals(now+week, TileMath.expiry(null, 0, now));
+    }
+
+    private static PhotoItem item(long id, String name, long date, String place) {
+        PhotoItem p = new PhotoItem();
+        p.id = id; p.name = name; p.date = date; p.place = place;
+        return p;
+    }
+
+    @Test public void sortingAndSeriesHiding() {
+        List<PhotoItem> l = new ArrayList<>(Arrays.asList(item(1, "b.jpg", 10, null), item(2, "a.jpg", 30, "Ostsee"), item(3, "c.jpg", 20, "Alpen")));
+        PhotoItem.sort(l, PhotoItem.Sort.NEWEST);
+        assertEquals(2, l.get(0).id);
+        PhotoItem.sort(l, PhotoItem.Sort.OLDEST);
+        assertEquals(1, l.get(0).id);
+        PhotoItem.sort(l, PhotoItem.Sort.NAME);
+        assertEquals(2, l.get(0).id);
+        PhotoItem.sort(l, PhotoItem.Sort.PLACE);
+        assertEquals(3, l.get(0).id);
+        assertEquals(1, l.get(2).id);
+        List<PhotoItem> s = Arrays.asList(item(1, "IMG_a_0.jpg", 1, null), item(2, "IMG_a_HDR.jpg", 1, null), item(3, "IMG_b_0.jpg", 1, null));
+        assertEquals(2, PhotoItem.hideSeriesOriginals(s).size());
+        assertEquals("a b", PhotoItem.normalizeTag("  a   b "));
+    }
+
+    @Test public void zonesFollowTheScene() {
+        double[] e = ZoneMeter.exposures(0.8, 0.18, 0.02);
+        assertTrue(e[0] < 0);
+        assertEquals(0.0, e[1], 0.01);
+        assertTrue(e[2] > 1.5);
+        assertTrue(e[0] < e[1] && e[1] < e[2]);
+    }
+
+    @Test public void zonesKeepASpreadAndALimit() {
+        double[] flat = ZoneMeter.exposures(0.18, 0.18, 0.18);
+        assertTrue(flat[1]-flat[0] >= ZoneMeter.MIN_SPREAD-1e-9);
+        assertTrue(flat[2]-flat[1] >= ZoneMeter.MIN_SPREAD-1e-9);
+        double[] dark = ZoneMeter.exposures(0.0, 0.0, 0.0);
+        assertTrue(dark[2] <= ZoneMeter.MAX_STOPS+ZoneMeter.MIN_SPREAD);
+        assertTrue(dark[0] < dark[1] && dark[1] < dark[2]);
+        double[] clipped = ZoneMeter.exposures(1.0, 0.9, 0.5);
+        assertTrue(clipped[0] < -1.0);
+        assertTrue(clipped[0] < clipped[1] && clipped[1] < clipped[2]);
+    }
+
+    @Test public void linearLightConversion() {
+        assertEquals(0.0, ZoneMeter.toLinear(0), 1e-9);
+        assertEquals(1.0, ZoneMeter.toLinear(1), 1e-9);
+        assertEquals(0.214, ZoneMeter.toLinear(0.5), 0.001);
+    }
+
+    private static int[] scene(int w, int h, int dx, int dy, double gain) {
+        java.util.Random r = new java.util.Random(7);
+        int[] base = new int[(w+40)*(h+40)];
+        for(int i=0;i<base.length;i++)
+            base[i] = 40+r.nextInt(150);
+        // smooth so it behaves like a photo
+        int[] s = new int[w*h];
+        for(int y=0;y<h;y++) {
+            for(int x=0;x<w;x++) {
+                int sum = 0;
+                for(int j=0;j<4;j++)
+                    for(int i=0;i<4;i++)
+                        sum += base[(y+20+dy+j-2)*(w+40)+x+20+dx+i-2];
+                s[y*w+x] = (int)Math.min(255, sum/16*gain);
+            }
+        }
+        return s;
+    }
+
+    @Test public void alignmentFindsTheShiftAcrossExposures() {
+        int[] a = scene(160, 120, 0, 0, 1.0);
+        int[] b = scene(160, 120, 5, -3, 1.6);
+        int[] s = FrameAnalysis.align(a, b, 160, 120);
+        assertEquals(-5, s[0]);
+        assertEquals(3, s[1]);
+    }
+
+    private static int[] blur(int[] a, int w, int h) {
+        int[] r = a.clone();
+        for(int y=1;y<h-1;y++)
+            for(int x=1;x<w-1;x++)
+                r[y*w+x] = (a[y*w+x]*2+a[y*w+x-1]+a[y*w+x+1]+a[y*w+x-w]+a[y*w+x+w])/6;
+        return r;
+    }
+
+    @Test public void analysisGroupsExposuresAndPrefersTheSharpFrame() {
+        int w = 160, h = 120;
+        int[] dark = scene(w, h, 0, 0, 0.4), bright = scene(w, h, 0, 0, 2.0), mid = scene(w, h, 0, 0, 1.0);
+        List<int[]> l = Arrays.asList(blur(blur(dark, w, h), w, h), dark, mid, mid.clone(), bright, blur(blur(bright, w, h), w, h));
+        List<FrameAnalysis.Frame> f = FrameAnalysis.analyze(l, w, h);
+        assertEquals(f.get(0).group, f.get(1).group);
+        assertEquals(f.get(2).group, f.get(3).group);
+        assertTrue(f.get(1).group < f.get(2).group && f.get(2).group < f.get(4).group);
+        boolean[] on = FrameAnalysis.recommend(f);
+        assertTrue(on[1]);
+        assertFalse(on[0]);
+        assertTrue(on[4]);
+        assertFalse(on[5]);
+        int chosen = 0;
+        for(boolean b : on)
+            chosen += b ? 1 : 0;
+        assertEquals(3, chosen);
+    }
+
+    @Test public void movementIsReported() {
+        int w = 160, h = 120;
+        List<int[]> calm = Arrays.asList(scene(w, h, 0, 0, 1.0), scene(w, h, 0, 0, 1.0), scene(w, h, 0, 0, 1.0));
+        List<FrameAnalysis.Frame> f = FrameAnalysis.analyze(calm, w, h);
+        assertEquals(0, FrameAnalysis.movementLevel(f, new boolean[]{true, true, true}));
+        List<int[]> moved = Arrays.asList(scene(w, h, 0, 0, 1.0), scene(w, h, 0, 0, 1.0), scene(w, h, 6, 4, 1.0));
+        f = FrameAnalysis.analyze(moved, w, h);
+        assertEquals(2, FrameAnalysis.movementLevel(f, new boolean[]{true, true, true}));
+    }
+
+    @Test public void originalsAreOnlyDeletedWhenSafe() {
+        assertTrue(OriginalsPolicy.deleteOriginals(false, true));
+        assertFalse(OriginalsPolicy.deleteOriginals(false, false));
+        assertFalse(OriginalsPolicy.deleteOriginals(true, true));
+    }
+
+    @Test public void originalsOverviewShowsOneEntryPerSeries() {
+        List<PhotoItem> s = new ArrayList<>();
+        for(String n : new String[]{"IMG_a_1.jpg", "IMG_a_0.jpg", "IMG_b_0.jpg", "IMG_a_0.dng"}) {
+            PhotoItem p = item(s.size(), n, 1, null);
+            p.mime = n.endsWith("jpg") ? "image/jpeg" : "image/x-adobe-dng";
+            s.add(p);
+        }
+        List<PhotoItem> r = PhotoItem.onePerSeries(s);
+        assertEquals(2, r.size());
+        assertEquals("IMG_a_0.jpg", r.get(0).name);
+    }
+
+    private static int[] toned(int[] a, double gamma, int seed) {
+        java.util.Random r = new java.util.Random(seed);
+        int[] o = new int[a.length];
+        for(int i=0;i<a.length;i++) {
+            double v = 255.0*Math.pow(a[i]/255.0, gamma)+r.nextGaussian()*2.0;
+            o[i] = (int)Math.max(0, Math.min(255, v));
+        }
+        return o;
+    }
+
+    private static int marked(int[] m) {
+        int n = 0;
+        for(int v : m)
+            n += v > 0 ? 1 : 0;
+        return n;
+    }
+
+    @Test public void sameSceneIsNotMarkedAcrossExposures() {
+        int w = 160, h = 120;
+        int[] a = scene(w, h, 0, 0, 1.0);
+        for(double gamma : new double[]{0.5, 0.7, 1.4, 2.0}) {
+            int[] m = FrameAnalysis.heat(a, toned(a, gamma, 3), w, h, 0, 0);
+            assertTrue("gamma " + gamma + ": " + marked(m), marked(m) < w*h/200);
+        }
+    }
+
+    @Test public void sceneWithHardEdgesIsNotMarkedAfterAShift() {
+        int w = 160, h = 120;
+        int[] a = new int[w*h], b = new int[w*h];
+        for(int y=0;y<h;y++) {
+            for(int x=0;x<w;x++) {
+                a[y*w+x] = ((x/20+y/20)%2 == 0) ? 60 : 180;
+                b[y*w+x] = (((x+1)/20+y/20)%2 == 0) ? 90 : 230; // one pixel left over after alignment
+            }
+        }
+        int[] m = FrameAnalysis.heat(a, b, w, h, 0, 0);
+        assertTrue(String.valueOf(marked(m)), marked(m) < w*h/100);
+    }
+
+    @Test public void aMovedObjectIsMarked() {
+        int w = 160, h = 120;
+        int[] a = scene(w, h, 0, 0, 1.0), b = toned(a, 0.7, 5);
+        for(int y=40;y<80;y++)
+            for(int x=60;x<110;x++)
+                b[y*w+x] = 20+(x%2)*5;
+        int[] m = FrameAnalysis.heat(a, b, w, h, 0, 0);
+        int inside = 0;
+        for(int y=44;y<76;y++)
+            for(int x=64;x<106;x++)
+                inside += m[y*w+x] > 0 ? 1 : 0;
+        assertTrue(String.valueOf(inside), inside > 32*42/2);
+        assertTrue(marked(m)-inside < 40*50/2);
+    }
+
+    private static int[] landscape(int w, int h) {
+        int[] l = new int[w*h];
+        java.util.Random r = new java.util.Random(1);
+        for(int y=0;y<h;y++) {
+            for(int x=0;x<w;x++) {
+                int v = y < h/3 ? 225 : y < 2*h/3 ? 120+((x/3+y/3)%2)*40 : 18;
+                l[y*w+x] = v+r.nextInt(5);
+            }
+        }
+        return l;
+    }
+
+    @Test public void zonesAreProposedFromThePicture() {
+        int w = 96, h = 128;
+        float[][] z = ZoneFinder.find(landscape(w, h), w, h);
+        assertNotNull(z);
+        assertTrue("lights " + z[0][1], z[0][1] < 0.4f);
+        assertTrue("mids " + z[1][1], z[1][1] > 0.3f && z[1][1] < 0.72f);
+        assertTrue("shadows " + z[2][1], z[2][1] > 0.6f);
+        for(int i=0;i<3;i++)
+            for(int j=i+1;j<3;j++)
+                assertTrue(Math.hypot(z[i][0]-z[j][0], z[i][1]-z[j][1]) > 0.15);
+    }
+
+    @Test public void aFlatPictureGetsNoProposal() {
+        int[] flat = new int[96*128];
+        java.util.Arrays.fill(flat, 120);
+        assertNull(ZoneFinder.find(flat, 96, 128));
+    }
+
+    @Test public void mapGroupsNearbyPoints() {
+        double[] x = {0.5, 0.50001, 0.9}, y = {0.5, 0.50001, 0.1};
+        List<MapClusters.Cluster> c = MapClusters.build(x, y, 256*1024, 48);
+        assertEquals(2, c.size());
+        assertEquals(2, c.get(0).members.size());
+        assertEquals(3, MapClusters.build(x, y, 256.0*(1<<22), 48).size());
+    }
+
+    @Test public void mapShowsEachShotOnce() {
+        List<PhotoItem> l = new ArrayList<>();
+        for(String n : new String[]{"IMG_a_HDR_V1.jpg", "IMG_a_HDR.jpg", "IMG_a_0.jpg", "IMG_b.jpg"}) {
+            PhotoItem p = item(l.size(), n, 1, null);
+            p.lat = 54; p.lon = 12; p.bucket = "OpenBracket";
+            l.add(p);
+        }
+        l.get(3).bucket = "Originale";
+        List<PhotoItem> m = PhotoItem.forMap(l, "Originale");
+        assertEquals(1, m.size());
+        assertEquals("IMG_a_HDR.jpg", m.get(0).name);
+    }
+
+    private static int[] fill(int w, int h, int argb) {
+        int[] p = new int[w*h];
+        java.util.Arrays.fill(p, argb);
+        return p;
+    }
+
+    private static int mapOne(int argb, int tone, float amount) {
+        int[] grid = fill(16, 16, argb), row = fill(16, 1, argb);
+        new SuperHdr.Mapper(SuperHdr.prepare(grid, 16, 16), tone, amount, 16, 1).row(row, 0);
+        return row[8];
+    }
+
+    private static int channelSum(int p) {
+        return ((p>>16)&255)+((p>>8)&255)+(p&255);
+    }
+
+    private static int spread(int p) {
+        int r = (p>>16)&255, g = (p>>8)&255, b = p&255;
+        return Math.max(r, Math.max(g, b))-Math.min(r, Math.min(g, b));
+    }
+
+    @Test public void superHdrAmountZeroKeepsPixels() {
+        int dark = 0xFF302418;
+        assertEquals(dark, mapOne(dark, SuperHdr.OPEN, 0f));
+    }
+
+    @Test public void superHdrOpenLiftsShadowsAboveDeep() {
+        int dark = 0xFF302418;
+        int open = mapOne(dark, SuperHdr.OPEN, 1f), deep = mapOne(dark, SuperHdr.DEEP, 1f);
+        assertTrue(channelSum(open) > channelSum(dark)*13/10);
+        assertTrue(channelSum(open) > channelSum(deep));
+    }
+
+    @Test public void superHdrPushesColourAndKeepsGreyAndAlpha() {
+        int muted = 0x80805A40;
+        int mapped = mapOne(muted, SuperHdr.DEEP, 1f);
+        assertTrue(spread(mapped) > spread(muted)*14/10);
+        assertEquals(0x80, mapped>>>24);
+        assertEquals(0, spread(mapOne(0xFF777777, SuperHdr.OPEN, 1f)));
+    }
+
+    @Test public void superHdrKeepsHardEdgeWithoutHalo() {
+        int w = 64, h = 64;
+        int[] p = new int[w*h];
+        for(int i=0;i<p.length;i++)
+            p[i] = i%w < w/2 ? 0xFF202020 : 0xFFD0D0D0;
+        SuperHdr.Base b = SuperHdr.prepare(p, w, h);
+        SuperHdr.Mapper m = new SuperHdr.Mapper(b, SuperHdr.OPEN, 1f, w, h);
+        int[] row = java.util.Arrays.copyOfRange(p, 32*w, 33*w);
+        m.row(row, 32);
+        int nearEdge = row[w/2-2]&255, farAway = row[2]&255;
+        assertTrue(Math.abs(nearEdge-farAway) < 60); // area stays even up to the edge
+    }
+
+    @Test public void colourRowMatchesSinglePixel() {
+        int[] row = {0xFF102030};
+        float[] m = ColorAdjust.saturation(1.4f);
+        ColorAdjust.applyRow(m, row, 1);
+        float[] o = ColorAdjust.apply(m, 0x10, 0x20, 0x30);
+        assertEquals(Math.round(o[0]), (row[0]>>16)&255);
+        assertEquals(0xFF, row[0]>>>24);
+    }
+
+    @Test public void firstEntryOfOneLensIsPrimary() {
+        boolean[] front = {false, false, false, false, true};
+        boolean[] logical = {true, false, false, false, false};
+        double[] focal = {24, 24, 24.5, 123, 20};
+        boolean[] p = LensGroups.primary(front, logical, focal);
+        assertFalse(p[0]); assertTrue(p[1]); assertFalse(p[2]); assertTrue(p[3]); assertTrue(p[4]);
+    }
+
+    private static int[] bracket(int w, int h, double stops) {
+        int[] p = new int[w*h];
+        for(int y=0;y<h;y++) {
+            for(int x=0;x<w;x++) {
+                double light = 0.05*Math.pow(40.0, (double)x/(w-1)); // lights above white at normal exposure
+                light *= 1.0+0.2*Math.sin(y*0.5)*Math.sin(x*0.7);
+                double v = Math.min(1.0, light*Math.pow(2.0, stops));
+                int e = (int)(255*(v <= 0.0031308 ? 12.92*v : 1.055*Math.pow(v, 1/2.4)-0.055)+0.5);
+                p[y*w+x] = 0xFF000000|(e<<16)|(e<<8)|e;
+            }
+        }
+        return p;
+    }
+
+    private static HdrMerge.Accumulator merged(List<int[]> series, int w, int h, boolean ghosts) {
+        HdrMerge.Plan plan = HdrMerge.plan(series, w, h, ghosts);
+        java.nio.FloatBuffer store = java.nio.ByteBuffer.allocateDirect(w*h*16).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+        HdrMerge.Accumulator a = new HdrMerge.Accumulator(plan, w, h, store);
+        HdrMerge.Accumulator.Worker worker = a.worker();
+        int[] row = new int[w];
+        for(int i=0;i<series.size();i++) {
+            for(int y=0;y<h;y++) {
+                System.arraycopy(series.get(i), a.sourceRow(i, y)*w, row, 0, w);
+                worker.add(i, row, y);
+            }
+        }
+        for(int y=0;y<h;y++)
+            worker.finishRow(y);
+        return a;
+    }
+
+    @Test public void mergeFindsExposureRatiosAndRestoresHighlights() {
+        int w = 96, h = 64;
+        List<int[]> series = Arrays.asList(bracket(w, h, -2), bracket(w, h, 0), bracket(w, h, 2));
+        HdrMerge.Plan plan = HdrMerge.plan(series, w, h, false);
+        assertEquals(1, plan.reference);
+        assertEquals(4.0f, plan.gain[0][1], 0.5f);
+        assertEquals(0.25f, plan.gain[2][1], 0.05f);
+        float[] rgb = new float[w*3];
+        merged(series, w, h, false).worker().read(32, rgb);
+        double truth = 2.0*(1.0+0.2*Math.sin(32*0.5)*Math.sin((w-1)*0.7));
+        assertEquals(truth, rgb[(w-1)*3], truth*0.15); // far above what the normal frame can show
+    }
+
+    @Test public void longerSeriesReachesFurtherAndKeepsZones() {
+        double[] three = {-2, 0, 2};
+        assertArrayEquals(three, ZoneMeter.series(three, 3), 1e-9);
+        double[] five = ZoneMeter.series(three, 5);
+        assertEquals(-4, five[0], 1e-9);
+        assertEquals(0, five[2], 1e-9);
+        assertEquals(4, five[4], 1e-9);
+        double[] seven = ZoneMeter.series(three, 7);
+        assertEquals(-6, seven[0], 1e-9);
+        assertEquals(6, seven[6], 1e-9);
+        assertEquals(3, ZoneMeter.autoCount(three));
+        assertEquals(5, ZoneMeter.autoCount(new double[]{-4, 0, 2}));
+    }
+
+    @Test public void recipeSurvivesTextAndBrokenParts() {
+        MergeRecipe r = new MergeRecipe();
+        r.ownMerger = true;
+        r.superTone = SuperHdr.DEEP;
+        r.look = "k1";
+        r.sliders[2] = 150;
+        MergeRecipe back = MergeRecipe.parse(r.toString());
+        assertTrue(back.ownMerger);
+        assertEquals(SuperHdr.DEEP, back.superTone);
+        assertEquals("k1", back.look);
+        assertEquals(150, back.sliders[2]);
+        assertEquals(100, MergeRecipe.parse("amount=x;nonsense").superAmount);
+        assertEquals(6, MergeRecipe.builtIn().length);
+        assertTrue(MergeRecipe.night().calmLights);
+        MergeRecipe raw = new MergeRecipe();
+        raw.raw = true;
+        raw.removeSpots = true;
+        assertTrue(MergeRecipe.parse(raw.toString()).raw && MergeRecipe.parse(raw.toString()).removeSpots);
+    }
+
+    @Test public void toneOperatorsStayInRangeAndKeepOrder() {
+        int w = 32;
+        float[] small = new float[w*3];
+        for(int i=0;i<w*3;i++)
+            small[i] = 0.002f*(float)Math.pow(1.25, i/3.0);
+        for(int op=0;op<ToneOps.COUNT;op++) {
+            ToneOps.Scene scene = new ToneOps.Scene(op, small, w, 1);
+            float[] out = new float[w*3];
+            new ToneOps.Mapper(scene, w, 1).row(small, 0, out);
+            for(int x=0;x<w;x++) {
+                assertTrue(out[x*3] >= 0f && out[x*3] <= 1f);
+                if( x > 0 )
+                    assertTrue("operator "+op, out[x*3] >= out[(x-1)*3]-0.02f);
+            }
+        }
+    }
+
+    private static byte[] texture(int w, int h, int dx, int dy) {
+        byte[] l = new byte[w*h];
+        java.util.Random r = new java.util.Random(4);
+        int[] dots = new int[60];
+        for(int i=0;i<dots.length;i++)
+            dots[i] = r.nextInt(w*h);
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                int sx = x-dx, sy = y-dy;
+                int v = 30 + (int)(20*Math.sin(sx*0.21)*Math.cos(sy*0.17));
+                for(int d : dots)
+                    if( Math.abs(d%w-sx) < 3 && Math.abs(d/w-sy) < 3 )
+                        v = 230;
+                l[y*w+x] = (byte)Math.max(0, Math.min(255, v));
+            }
+        return l;
+    }
+
+    @Test public void fineAlignFindsFullResolutionShift() {
+        int w = 640, h = 480;
+        byte[] ref = texture(w, h, 0, 0), frame = texture(w, h, 7, -5);
+        FineAlign.Patches p = FineAlign.choose(ref, w, h, 20);
+        assertTrue(p.count() > 0);
+        int[] f = FineAlign.refine(ref, frame, w, h, p, FineAlign.exposureTable(1f), 4, -2, 12);
+        assertEquals(7, f[0]);
+        assertEquals(-5, f[1]);
+        assertEquals(1, f[2]);
+    }
+
+    @Test public void fineAlignKeepsPredictionWithoutStructure() {
+        int w = 200, h = 150;
+        byte[] flat = new byte[w*h];
+        FineAlign.Patches p = FineAlign.choose(flat, w, h, 10);
+        assertEquals(0, p.count());
+        assertEquals(0, FineAlign.refine(flat, flat, w, h, p, FineAlign.exposureTable(1f), 3, 2, 8)[2]);
+    }
+
+    @Test public void nightTrackerFollowsLightsAndKnowsDarkness() {
+        int w = 192, h = 144;
+        int[] a = new int[w*h], b = new int[w*h], dark = new int[w*h];
+        int[][] lights = {{40, 40}, {150, 30}, {90, 100}};
+        for(int[] l : lights) {
+            for(int y=-2;y<=2;y++)
+                for(int x=-2;x<=2;x++) {
+                    a[(l[1]+y)*w+l[0]+x] = 220;
+                    b[(l[1]+y+2)*w+l[0]+x-3] = 220;
+                }
+        }
+        int[] points = NightTracker.pick(a, w, h);
+        assertEquals(6, points.length);
+        int[] off = NightTracker.track(a, b, w, h, points, 8);
+        for(int i=0;i<off.length;i+=2) {
+            assertEquals(-3, off[i]);
+            assertEquals(2, off[i+1]);
+        }
+        assertEquals(Math.hypot(3, 2), NightTracker.movement(off), 1e-9);
+        assertEquals(0, NightTracker.pick(dark, w, h).length);
+        assertArrayEquals(new double[]{-4, -2, 0, 0, 0}, NightTracker.evs(5, 2), 1e-9);
+    }
+
+    @Test public void fileNamesFollowPatternAndStaySeriesSafe() {
+        java.util.Date d = new java.util.GregorianCalendar(2026, 10, 7, 9, 5, 3).getTime();
+        assertEquals("IMG_20261107_090503", FileNamer.name(FileNamer.DEFAULT, d, "HDR", "1x"));
+        assertEquals("Urlaub-HDR-1x_20261107", FileNamer.name("Urlaub {Modus} {Kamera}_{Datum}", d, "HDR", "1x"));
+        assertEquals("Serie_12x", FileNamer.name("Serie_12", d, "", ""));
+        assertTrue(FileNamer.isNight("IMG_1" + FileNamer.NIGHT));
+        assertEquals(SeriesName.Kind.ORIGINAL, SeriesName.parse("IMG_20261107_090503_NIGHT_4.jpg").kind);
+        assertEquals("IMG_20261107_090503_NIGHT", SeriesName.parse("IMG_20261107_090503_NIGHT_4.jpg").base);
+    }
+
+    @Test public void dngIsDevelopedWithShadingWhiteBalanceAndColour() throws Exception {
+        byte[] file;
+        try( java.io.InputStream in = getClass().getResourceAsStream("test.dng") ) {
+            assertNotNull(in);
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while( (n = in.read(buf)) > 0 )
+                o.write(buf, 0, n);
+            file = o.toByteArray();
+        }
+        DngRaw d = new DngRaw(file);
+        assertEquals(400, d.width);
+        assertEquals(300, d.height);
+        assertEquals(90, d.rotation());
+        DngRaw.Developer dev = d.developer();
+        float[] rgb = new float[d.width*3], level = new float[d.width];
+        dev.row(120, rgb, level);
+        float[] red = {rgb[85*3], rgb[85*3+1], rgb[85*3+2]};
+        assertTrue(red[0] > 6*red[1] && red[0] > 6*red[2]); // test picture: 0.8, 0.1, 0.1
+        dev.row(10, rgb, level);
+        dev.row(150, rgb, new float[d.width]);
+        float centre = rgb[200*3+1];
+        dev.row(10, rgb, level);
+        float corner = rgb[10*3+1];
+        assertEquals(0.067/0.3, corner/centre, 0.02); // shading corrected: as in the test picture
+        assertTrue(level[10] > 0f && level[10] < 0.6f);
+    }
+
+    @Test public void excludedSpotLeavesEveryFrameAtItsOwnPlace() {
+        int w = 40, h = 30;
+        List<int[]> frames = Arrays.asList(fill(w, h, 0xFF404040), fill(w, h, 0xFF808080), fill(w, h, 0xFF909090));
+        HdrMerge.Plan p = HdrMerge.plan(frames, w, h, false);
+        p.shiftX[2] = 3;
+        HdrMerge.excludeSpots(p, java.util.Collections.singletonList(new FlareSpots.Spot(0.5f, 0.5f, 0.05f)));
+        assertEquals(0f, p.keep[2][15*w+20-6], 1e-6f);
+        assertEquals(1f, p.keep[2][15*w+20], 1e-6f);
+    }
+}

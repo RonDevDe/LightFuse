@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">повторів залишилось</string>
+    <string name="exposure_compensation">Компенсація експозиції</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Фокусна відстань</string>
+    <string name="infinite">Нескінченно</string>
+    <string name="front_camera">Фронтальна камера</string>
+    <string name="back_camera">Задня камера</string>
+    <string name="cancelled_timer">Таймер скасовано</string>
+    <string name="cancelled_repeat_mode">"Режим серійної зйомки скасовано"</string>
+    <string name="started_timer">Таймер запущено</string>
+    <string name="location_not_available">Місце-розташування не доступне</string>
+    <string name="white_balance">Баланс білого</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">м</string>
+    <string name="permission_record_audio_not_available">Доступ до мікрофона не надано</string>
+    <string name="seconds_abbreviation">с</string>
+    <string name="video_no_free_space">Недостатньо вільного міця для запису відео</string>
+    <string name="video_power_critical">Запис відео зупинено\nКритично низький рівень заряду батареї</string>
+    <string name="video_pause">Запис відео призупинено</string>
+    <string name="video_resume">Запис відео продовжено</string>
+    <string name="flash_off">Спалах Вимк.</string>
+    <string name="flash_auto">Спалах Авто</string>
+    <string name="flash_on">Спалах Увімк.</string>
+    <string name="flash_torch">Ліхтарик</string>
+    <string name="flash_red_eye">Червоні очі</string>
+    <string name="flash_frontscreen_auto">Спалах екрану Авто</string>
+    <string name="flash_frontscreen_on">Спалах екрану Увімк.</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">repite para ir</string>
+    <string name="exposure_compensation">Compensar exposición</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Distancia focal</string>
+    <string name="infinite">Infinito</string>
+    <string name="front_camera">Cámara frontal</string>
+    <string name="back_camera">Cámara trasera</string>
+    <string name="cancelled_timer">Temporizador cancelado</string>
+    <string name="cancelled_repeat_mode">Modo ráfaga cancelado</string>
+    <string name="started_timer">Temporizador iniciado</string>
+    <string name="location_not_available">Ubicación GPS no está disponible</string>
+    <string name="white_balance">Balance de blancos</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">El permiso de micrófono no está disponible</string>
+    <string name="seconds_abbreviation">s</string>
+    <string name="video_no_free_space">No hay suficiente espacio libre para grabar vídeo</string>
+    <string name="video_power_critical">Vídeo detenido.\nNivel de la batería demasiado bajo</string>
+    <string name="video_pause">Vídeo en pausa</string>
+    <string name="video_resume">Vídeo reanudado</string>
+    <string name="face_detected">cara detectada</string>
+    <string name="faces_detected">caras detectadas</string>
+    <string name="left_of_screen">en la izquierda de la pantalla</string>
+    <string name="right_of_screen">en la derecha de la pantalla</string>
+    <string name="top_of_screen">arriba de la pantalla</string>
+    <string name="bottom_of_screen">abajo de la pantalla</string>
+    <string name="centre_of_screen">en el centro de la pantalla</string>
+    <string name="flash_off">Flash Off</string>
+    <string name="flash_auto">Flash Auto</string>
+    <string name="flash_on">Flash On</string>
+    <string name="flash_torch">Linterna</string>
+    <string name="flash_red_eye">Ojos Rojos</string>
+    <string name="flash_frontscreen_auto">Pantalla Flash Auto</string>
+    <string name="flash_frontscreen_on">Pantalla Flash ON</string>
+    <string name="flash_frontscreen_torch">Pantalla de la Linterna</string>
+</resources>

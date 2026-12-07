@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LightFuse</string>
+    <string name="repeats_to_go">repeats to go</string>
+    <string name="exposure_compensation">Pozlama telafisi</string>
+    <string name="fps">FPS</string>
+    <string name="focus_distance">Odak uzaklığı</string>
+    <string name="infinite">Sonsuz</string>
+    <string name="front_camera">Ön kamera</string>
+    <string name="back_camera">Arka kamera</string>
+    <string name="cancelled_timer">Sayaç iptal edildi</string>
+    <string name="cancelled_repeat_mode">Patlama modu iptal edildi</string>
+    <string name="started_timer">Sayaç başlatıldı</string>
+    <string name="location_not_available">GPS konumu uygun değil</string>
+    <string name="white_balance">Beyaz dengesi</string>
+    <string name="iso">ISO</string>
+    <string name="metres_abbreviation">m</string>
+    <string name="permission_record_audio_not_available">Mikrofon izni etkin değil</string>
+    <string name="flash_off">Flaş Kapalı</string>
+    <string name="flash_auto">Flaş Otomatik</string>
+    <string name="flash_on">Flaş Açık</string>
+    <string name="flash_torch">Flaş Işığı</string>
+    <string name="flash_red_eye">Kırmızı Göz</string>
+</resources>
