@@ -1,6 +1,6 @@
 # Offene Punkte LightFuse
 
-Stand: 8. November 2026, nach 0.5.4.
+Stand: 28. November 2026, nach 0.5.5. Der frühere Nachtmodus heißt jetzt Twilight und ist eine Testfunktion (Entwickleroptionen).
 
 ## Aus dem Test vom 8. November 2026 (LF2) und den Folgefragen
 

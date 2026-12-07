@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 8. November 2026, Version 0.5.4
+Stand: 28. November 2026, Version 0.5.5
 
 ## Von dir entschieden
 
@@ -20,6 +20,7 @@ Stand: 8. November 2026, Version 0.5.4
 | Nachtmodus RAW (0.5.0) | RAW standardmäßig an, abschaltbar |
 | RAW (0.5.3) | Standard RAW+JPEG mit höchstens 3 RAW in unterschiedlichen Helligkeiten; wählbar „Nur JPEG“ und „Nur RAW“, letzteres höchstens 5 Bilder |
 | HDR aus der Hand (0.5.3) | Kein Einzelbild länger als 1/4 s |
+| Twilight (0.5.5) | Früher „Nacht“; Testfunktion, standardmäßig aus, Schalter unter Entwickleroptionen |
 | Automatik (0.5.3) | Rote Abweichungsflächen (je größer, desto schlechter), Ausrichtung und Schärfe entscheiden über die Bilder |
 | Nachtpunkte (0.5.3) | Feste Ringe an den gespeicherten markanten Punkten, Pfeil zur Abweichung je Punkt, damit Drehung sichtbar wird |
 | Nachtserie (0.5.0) | 5 Belichtungsstufen × 3 Bilder als Standard, einstellbar |
@@ -133,6 +134,10 @@ Stand: 8. November 2026, Version 0.5.4
 | 103 | Belichtung nach der Szene: liegt die mittlere Helligkeit des Suchers beim Auslösen unter 45, bekommt die Serie bis zu 4× (2 Blenden) mehr Licht; die ISO darf dafür über die gemessene steigen | Die Kamera hatte auf die Laterne gemessen, Bilder mit 1/32 s und ISO 178 (0.5.4) |
 | 104 | Nachtsucher: Aufhellung über den Grafikchip mit einem Faktor 1–4 auf mittlere Helligkeit 90, ohne Mittelung, kein Rechnen auf dem Hauptthread | 0.5.3 hat geruckelt und beim Bewegen verschmiert (0.5.4) |
 | 105 | Nachtpunkte: weißer Ring an der Startstelle, farbiger Kreis an der aktuellen Stelle (wie bis 0.5.2), Pfeil dazwischen | Dein Wunsch: Pfeile behalten, Punkt mit Kreis zurück (0.5.4) |
+| 106 | Der Nachtmodus heißt jetzt „Twilight“ (Dämmerung): Mehrfachaufnahme mit Ankerpunkten für Dämmerung und Restlicht, nicht für völlige Dunkelheit | Deine Wahl; der Name setzt die Erwartung richtig, weil ohne erkennbare Bildpunkte nicht stabilisiert werden kann (0.5.5) |
+| 107 | Twilight ist eine Testfunktion: Schalter unter Einstellungen › Entwickleroptionen, standardmäßig aus. Aus: Modus in der Modusleiste und seine Einstellungen ausgeblendet, die Werte bleiben gespeichert; stand die App auf Twilight, wechselt sie auf Foto | Deine Vorgabe (0.5.5) |
+| 108 | Neue Serien bekommen `_TWILIGHT` statt `_NIGHT` im Dateinamen; ältere `_NIGHT`-Serien werden weiter erkannt, geprüft und zusammengeführt, auch wenn der Schalter aus ist | Name passend zum Modus, alte Serien bleiben nutzbar (0.5.5) |
+| 109 | Umbenannt sind nur die Texte des Modus (Modusleiste, Einstellungen, Bildbeschreibung, Hinweise). Das Tonverfahren und die Filterkategorie „Nacht“ heißen weiter so, weil sie einen Bildlook beschreiben und auch für HDR nutzbar sind; intern bleibt der Schlüssel `night` | Keine Einstellungen gehen beim Update verloren (0.5.5) |
 | 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2

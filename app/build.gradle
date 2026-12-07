@@ -24,8 +24,8 @@ android {
         applicationId "org.lightfuse.camera"
         minSdkVersion 29
         targetSdkVersion 35
-        versionCode 11
-        versionName "0.5.4"
+        versionCode 12
+        versionName "0.5.5"
         //compileSdkVersion 31 // needed to support appcompat:1.4.0 (which we need for emoji policy support, and not yet ready to target SDK 30)
     }
 

@@ -1,8 +1,17 @@
-# Installation und Test LightFuse HDR Camera 0.5.4
+# Installation und Test LightFuse HDR Camera 0.5.5
 
 Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-0.5.4 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 11).
+0.5.5 installiert sich als Update über 0.5.x und 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 12).
+
+**Neu in 0.5.5:**
+- Der Nachtmodus heißt jetzt **Twilight** (Mehrfachaufnahme mit Ankerpunkten für Dämmerung und Restlicht) und ist eine **Testfunktion**.
+- Standardmäßig aus. Einschalten unter **Einstellungen › Entwickleroptionen › Twilight (Testfunktion)**. Erst dann erscheint „Twilight“ in der Modusleiste und der Einstellungsbereich „Twilight (Testfunktion)“.
+- Ausschalten blendet Modus und Einstellungen aus; deine Werte (Stufen, RAW, Zeiten) bleiben gespeichert. Stand die Kamera auf Twilight, wechselt sie auf Foto.
+- Neue Serien heißen `…_TWILIGHT_<Nr>.jpg`. Ältere `_NIGHT`-Serien werden weiter erkannt und lassen sich prüfen und zusammenführen, auch wenn der Schalter aus ist.
+- In den Abschnitten unten steht noch „Nacht“: Das ist derselbe Modus, jetzt Twilight.
+
+**Neu in 0.5.4:**
 
 **Neu in 0.5.4:**
 - Nacht scharf statt verschmiert: Jedes Bild wird in Kacheln ausgerichtet, Drehung und Perspektive werden ausgeglichen (vorher nur Verschiebung). Keine Streifen mehr am Bildrand.
@@ -37,8 +46,8 @@ Stand: 8. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 ## Bauen
 
 ```bash
-unzip LightFuse-0.5.4-source.zip
-cd lightfuse-0.5.4
+unzip LightFuse-0.5.5-source.zip
+cd lightfuse-0.5.5
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -50,7 +59,7 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.5.4.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.5.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
 
 ### Bauen, prüfen und abliefern in einem Lauf
 
@@ -59,7 +68,7 @@ Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version au
 ```bash
 ./scripts/android/build-and-deliver.sh
 # Ziel und Telegram nach Bedarf:
-LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-4 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-5 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
 ```
 
 Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.
@@ -140,6 +149,10 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 | 45 | Nacht mit Laterne im Bild | Einzelbilder heller als bisher (Originale: längere Zeit/höhere ISO), Ergebnis weniger körnig |
 | 46 | Nacht, Einzelbilder der Serie durchsehen | Kein einzelnes komplett unscharfes Bild mehr (Fokus fest) |
 | 47 | Nacht mit RAW+JPEG, Lampe im Bild | Lampe weiß, nicht magenta |
+| 48 | 0.5.5: Update über 0.5.4, Kamera öffnen | Modusleiste Foto · HDR · Video, kein Twilight; stand die App vorher auf Nacht, öffnet sie im Fotomodus |
+| 49 | Einstellungen › Entwickleroptionen › Twilight (Testfunktion) einschalten, zurück zur Kamera | „Twilight“ erscheint zwischen HDR und Video; in den Einstellungen erscheint der Bereich „Twilight (Testfunktion)“ mit den bisherigen Werten |
+| 50 | Twilight-Aufnahme | Einzelbilder heißen `…_TWILIGHT_01.jpg` usw.; Bildbeschreibung nennt „Twilight“ |
+| 51 | Twilight wieder ausschalten, Galerie mit einer alten `_NIGHT`-Serie öffnen | Modus verschwindet, Serie lässt sich weiter prüfen und zusammenführen |
 
 **Bitte messen:** Dauer der Nachtserie 5×3 mit RAW+JPEG, Nur JPEG und Nur RAW bis zur Serienprüfung, Dauer der Automatik und bis zum fertigen Bild; HDR 5×2 im Zimmer.
 
@@ -147,7 +160,7 @@ Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Cam
 
 ## Grenzen dieser Version
 
-- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 61 Unit-Tests, simulierte Nachtserien aus dem Waldbild, die RAW-Angleichung an deinem Bildpaar 175157_8 und die Kachel-Ausrichtung an deinen Nachtbildern 5dfb8a4f/daa8bf07.
+- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 62 Unit-Tests, simulierte Nachtserien aus dem Waldbild, die RAW-Angleichung an deinem Bildpaar 175157_8 und die Kachel-Ausrichtung an deinen Nachtbildern 5dfb8a4f/daa8bf07.
 - Gemischter Merge: Die RAW-Bilder werden an das Kamera-JPEG angeglichen, Restabweichung im Mittel etwa 8–17 % je Farbe (lokale Tonwertanpassung der Kamera). Er nutzt die Nachtpunkt-Verschiebung nicht als Startwert, die Feinausrichtung läuft wie sonst.
 - Der aufgehellte Sucher ist nur eine Ansicht; er zeigt das Rauschen des Suchers verstärkt.
 - Die Kachel-Ausrichtung kostet je Bild etwas Rechenzeit (am PC etwa 0,25 s, auf dem Handy auf alle Kerne verteilt). Ein Zeitmesswert vom Gerät fehlt noch.

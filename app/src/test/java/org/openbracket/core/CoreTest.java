@@ -955,4 +955,12 @@ public class CoreTest {
         assertEquals(1f, Robust.weight(0.002f, 0.012f, 16f), 0f); // dark frame lifted 4 stops: more tolerance
         assertTrue(Robust.weight(0.3f, 0.42f, 1f) > 0f && Robust.weight(0.3f, 0.42f, 1f) < 1f);
     }
+
+    @Test public void twilightSeriesAreRecognisedOldAndNew() {
+        assertTrue(FileNamer.isNight("IMG_20261128_201500" + FileNamer.TWILIGHT));
+        assertTrue(FileNamer.isNight("IMG_20261108_202637_NIGHT")); // series up to 0.5.4
+        assertFalse(FileNamer.isNight("IMG_20261128_201500"));
+        // a pattern that ends in the mark itself gets an x, so a plain photo is never taken for a series
+        assertEquals("ABC_TWILIGHTx", FileNamer.name("ABC_TWILIGHT", new java.util.Date(), null, null));
+    }
 }

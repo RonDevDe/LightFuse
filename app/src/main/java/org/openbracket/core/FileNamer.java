@@ -13,7 +13,9 @@ public final class FileNamer {
     private FileNamer() { }
 
     public static final String DEFAULT = "IMG_{Datum}_{Zeit}";
-    /** Mark of a night series, always added, so its single frames can be found later. */
+    /** Mark of a twilight series (0.5.5), always added, so its single frames can be found later. */
+    public static final String TWILIGHT = "_TWILIGHT";
+    /** Mark of the same series up to 0.5.4, when the mode was called night; still recognised. */
     public static final String NIGHT = "_NIGHT";
 
     public static String name(String pattern, Date when, String mode, String camera) {
@@ -27,12 +29,12 @@ public final class FileNamer {
             n = "IMG";
         if( n.matches(".*_[0-9]{1,2}$") )
             n = n + "x";
-        if( n.matches(".*_V[0-9]+$") || n.matches(".*_(HDR|DRO|NR)$") )
+        if( n.matches(".*_V[0-9]+$") || n.matches(".*_(HDR|DRO|NR|NIGHT|TWILIGHT)$") )
             n = n + "x";
         return n;
     }
 
     public static boolean isNight(String base) {
-        return base != null && base.endsWith(NIGHT);
+        return base != null && (base.endsWith(TWILIGHT) || base.endsWith(NIGHT));
     }
 }

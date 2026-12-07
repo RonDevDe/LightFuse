@@ -239,8 +239,8 @@
     <string name="ob_raw_missing">No DNG files for this series, JPEG is used.</string>
     <string name="ob_cat_fav">FAV</string>
     <string name="ob_fav_delete">Delete favourite “%1$s”?</string>
-    <string name="ob_section_night">Night mode</string>
-    <string name="ob_night_frames">Frames per night picture</string>
+    <string name="ob_section_night">Twilight (test feature)</string>
+    <string name="ob_night_frames">Frames per twilight picture</string>
     <string name="ob_night_dark">Dark frames for lights</string>
     <string name="ob_night_hand">Longest single exposure handheld</string>
     <string name="ob_night_still">Longest single exposure when steady</string>
@@ -248,11 +248,11 @@
     <string name="ob_night_wait_hint">Waits at most 6 s for steady control points</string>
     <string name="ob_night_keep">Keep single frames</string>
     <string name="ob_night_keep_hint">Off: the single frames are deleted after saving</string>
-    <string name="ob_night_merge">Merge options for night</string>
+    <string name="ob_night_merge">Merge options for twilight</string>
     <string name="ob_names">File names</string>
-    <string name="ob_names_hint">Placeholders: {Datum}, {Zeit}, {Modus}, {Kamera}. Night series always get _NIGHT.</string>
+    <string name="ob_names_hint">Placeholders: {Datum}, {Zeit}, {Modus}, {Kamera}. Twilight series always get _TWILIGHT.</string>
     <string name="ob_names_reset">Default</string>
-    <string name="ob_mode_night">Night</string>
+    <string name="ob_mode_night">Twilight</string>
     <string name="ob_night_steady">Steady</string>
     <string name="ob_night_moving">Movement – hold still</string>
     <string name="ob_night_too_dark">Too dark for control points – motion sensor</string>
@@ -266,14 +266,14 @@
     <string name="ob_rename_failed">Renaming failed</string>
     <string name="ob_delete_selected">Delete (%1$d)</string>
     <string name="ob_night_delete_frames">Delete single frames</string>
-    <string name="ob_night_delete_confirm">Delete the %1$d single frames of this night series?</string>
+    <string name="ob_night_delete_confirm">Delete the %1$d single frames of this twilight series?</string>
     <string name="ob_fullscreen">Full screen</string>
     <string name="ob_map_photos">%1$d photos – tap to open</string>
     <string name="ob_tone_strength">Tone method strength</string>
     <string name="ob_super_strength">SuperHDR strength</string>
     <string name="ob_exif_desc">%1$s %2$s · %3$d frames · steps %4$s EV · tone %5$s %6$d %% · SuperHDR %7$s</string>
     <string name="ob_exif_filter">" · filter %1$s %2$d %%"</string>
-    <string name="ob_exif_night">night</string>
+    <string name="ob_exif_night">twilight</string>
     <string name="ob_exif_raw">" · RAW"</string>
     <string name="ob_swipe_none">Swiping works when the photo is opened from the gallery</string>
     <string name="ob_swipe_last">Last photo</string>
@@ -308,14 +308,14 @@
     <string name="ob_night_wait_still">Waiting until the phone is steady</string>
     <string name="ob_night_stages">Exposure steps</string>
     <string name="ob_night_per_stage">Frames per step</string>
-    <string name="ob_night_raw">RAW for night series</string>
+    <string name="ob_night_raw">RAW for twilight series</string>
     <string name="ob_night_raw_hint">RAW+JPEG: JPEG for every frame, RAW for 3 frames of different brightness. RAW only: every frame RAW, at most 5 frames (one per step).</string>
     <string name="ob_night_auto">Automatic choice</string>
     <string name="ob_night_auto_hint">Compares the results with the normal frame and picks frames and tone method</string>
     <string name="ob_frame_motion">Movement %.1f px</string>
     <string name="ob_exposure_step">Step %1$d of %2$d</string>
     <string name="ob_frame_motion_unknown">Movement not measured</string>
-    <string name="ob_use_tracking">Align with night points</string>
+    <string name="ob_use_tracking">Align with anchor points</string>
     <string name="ob_use_tracking_hint">Uses the shift the control points measured for each frame as starting point</string>
     <string name="ob_tab_general">General</string>
     <string name="ob_tab_meta">Metadata</string>
@@ -334,7 +334,7 @@
     <string name="ob_compare_none_series">This photo has no other pictures in its series</string>
     <string name="ob_compare_none_folder">No pictures in this folder</string>
     <string name="ob_q_text">Brightness %1$d of 255 · contrast %2$.0f (RMS %3$.0f) · tonal range %4$.0f of 255\nClipped: shadows %5$.1f %%, highlights %6$.1f %%\nEdges against centre: %7$d %% · grain in flat areas %8$.1f</string>
-    <string name="ob_night_bright">Bright enough for normal HDR: the night series is merged from the JPEGs, not from RAW</string>
+    <string name="ob_night_bright">Bright enough for normal HDR: the twilight series is merged from the JPEGs, not from RAW</string>
     <string name="ob_auto_result2">Automatic: %1$s · %2$d frames · %3$s EV brighter than the comparison frame · %4$s</string>
     <string name="ob_auto_all">all frames used</string>
     <string name="ob_auto_left_out">left out: %1$d red areas, %2$d blurred, %3$d moved</string>
@@ -346,4 +346,8 @@
     <string name="ob_not_measurable">not measurable</string>
     <string name="ob_frame_dark">too dark: not measurable</string>
     <string name="ob_frame_values_noshift" formatted="false">Sharp %.0f %%, shift not measurable</string>
+    <string name="ob_section_dev">Developer options</string>
+    <string name="ob_dev_twilight">Twilight (test feature)</string>
+    <string name="ob_dev_twilight_hint">Multi-frame picture with anchor points for dusk and dim light. Needs visible picture points, not made for complete darkness. Off: the mode is hidden, its settings stay.</string>
+    <string name="ob_dev_twilight_off">Twilight is switched off (Settings › Developer options). Photo mode is used.</string>
 </resources>

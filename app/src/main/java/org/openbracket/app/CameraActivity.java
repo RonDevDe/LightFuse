@@ -758,6 +758,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         for(String[] m : modes) {
             if( (ObPrefs.MODE_HDR.equals(m[0]) || ObPrefs.MODE_NIGHT.equals(m[0])) && !preview.supportsExpoBracketing() )
                 continue;
+            if( ObPrefs.MODE_NIGHT.equals(m[0]) && !ObPrefs.twilight(this) ) // test feature, off unless switched on
+                continue;
             boolean on = m[0].equals(current);
             TextView t = Ui.text(this, m[1], 14, on ? Ui.ACCENT_TEXT : Ui.TEXT);
             t.setShadowLayer(4, 0, 1, 0xCC000000);
@@ -978,7 +980,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         CameraList.Entry active = CameraList.find(cameras, ObPrefs.camera(this));
         String modeTag = nightMode() ? "NACHT" : ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) ? "HDR" : "FOTO";
         seriesBase = FileNamer.name(ObPrefs.namePattern(this), new Date(), modeTag, active == null ? null : active.zoomLabel)
-                + (nightMode() ? FileNamer.NIGHT : "");
+                + (nightMode() ? FileNamer.TWILIGHT : "");
         c.setNightMaxExposure(0);
         c.setBracketMaxExposure(0);
         c.setSlowBurstGate(null);

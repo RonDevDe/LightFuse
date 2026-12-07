@@ -60,27 +60,29 @@ public final class SettingsActivity extends Activity {
             @Override public void set(MergeRecipe r) { ObPrefs.setOptions(SettingsActivity.this, r); }
         }, true, this::build);
 
-        Ui.section(this, body, getString(R.string.ob_section_night));
-        intRow("ob_night_stages", R.string.ob_night_stages, ObPrefs.nightStages(this), new int[]{3, 5, 7}, "%d");
-        intRow("ob_night_per_stage", R.string.ob_night_per_stage, ObPrefs.nightPerStage(this), new int[]{1, 2, 3, 4, 5}, "%d");
-        rawModeRow();
-        flagRow("ob_keep_raw", false, R.string.ob_keep_raw, R.string.ob_keep_raw_hint);
-        flagRow("ob_night_auto", true, R.string.ob_night_auto, R.string.ob_night_auto_hint);
-        intRow("ob_night_hand", R.string.ob_night_hand, ObPrefs.nightHandMs(this), new int[]{125, 250, 500}, "%d ms");
-        intRow("ob_night_still", R.string.ob_night_still, ObPrefs.nightStillMs(this), new int[]{500, 1000, 2000, 4000}, "%d ms");
-        flagRow("ob_night_wait", true, R.string.ob_night_wait, R.string.ob_night_wait_hint);
-        flagRow("ob_night_keep", false, R.string.ob_night_keep, R.string.ob_night_keep_hint);
-        Ui.valueRow(this, body, getString(R.string.ob_night_merge), "", v -> {
-            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-            LinearLayout inner = Ui.column(this);
-            scroll.addView(inner);
-            final AlertDialog[] d = new AlertDialog[1];
-            MergeOptionsUi.build(this, inner, new MergeOptionsUi.Store() {
-                @Override public MergeRecipe get() { return ObPrefs.nightOptions(SettingsActivity.this); }
-                @Override public void set(MergeRecipe r) { ObPrefs.setNightOptions(SettingsActivity.this, r); }
-            }, false, () -> { if( d[0] != null ) d[0].dismiss(); });
-            d[0] = new AlertDialog.Builder(this).setTitle(R.string.ob_night_merge).setView(scroll).setPositiveButton(android.R.string.ok, null).show();
-        });
+        if( ObPrefs.twilight(this) ) {
+            Ui.section(this, body, getString(R.string.ob_section_night));
+            intRow("ob_night_stages", R.string.ob_night_stages, ObPrefs.nightStages(this), new int[]{3, 5, 7}, "%d");
+            intRow("ob_night_per_stage", R.string.ob_night_per_stage, ObPrefs.nightPerStage(this), new int[]{1, 2, 3, 4, 5}, "%d");
+            rawModeRow();
+            flagRow("ob_keep_raw", false, R.string.ob_keep_raw, R.string.ob_keep_raw_hint);
+            flagRow("ob_night_auto", true, R.string.ob_night_auto, R.string.ob_night_auto_hint);
+            intRow("ob_night_hand", R.string.ob_night_hand, ObPrefs.nightHandMs(this), new int[]{125, 250, 500}, "%d ms");
+            intRow("ob_night_still", R.string.ob_night_still, ObPrefs.nightStillMs(this), new int[]{500, 1000, 2000, 4000}, "%d ms");
+            flagRow("ob_night_wait", true, R.string.ob_night_wait, R.string.ob_night_wait_hint);
+            flagRow("ob_night_keep", false, R.string.ob_night_keep, R.string.ob_night_keep_hint);
+            Ui.valueRow(this, body, getString(R.string.ob_night_merge), "", v -> {
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                LinearLayout inner = Ui.column(this);
+                scroll.addView(inner);
+                final AlertDialog[] d = new AlertDialog[1];
+                MergeOptionsUi.build(this, inner, new MergeOptionsUi.Store() {
+                    @Override public MergeRecipe get() { return ObPrefs.nightOptions(SettingsActivity.this); }
+                    @Override public void set(MergeRecipe r) { ObPrefs.setNightOptions(SettingsActivity.this, r); }
+                }, false, () -> { if( d[0] != null ) d[0].dismiss(); });
+                d[0] = new AlertDialog.Builder(this).setTitle(R.string.ob_night_merge).setView(scroll).setPositiveButton(android.R.string.ok, null).show();
+            });
+        }
 
         Ui.section(this, body, getString(R.string.ob_section_cameras));
         List<CameraList.Entry> cameras = CameraList.load(this);
@@ -106,6 +108,12 @@ public final class SettingsActivity extends Activity {
         });
         Ui.switchRow(this, body, getString(R.string.ob_pref_map), getString(R.string.ob_pref_map_summary), ObPrefs.mapEnabled(this), (b, on) -> ObPrefs.setMapEnabled(this, on));
         Ui.valueRow(this, body, getString(R.string.ob_pref_tile), ObPrefs.tileUrl(this), v -> editTileUrl());
+
+        Ui.section(this, body, getString(R.string.ob_section_dev));
+        Ui.switchRow(this, body, getString(R.string.ob_dev_twilight), getString(R.string.ob_dev_twilight_hint), ObPrefs.twilight(this), (b, on) -> {
+            ObPrefs.setTwilight(this, on);
+            body.post(this::build); // shows or hides the twilight settings
+        });
 
         Ui.section(this, body, getString(R.string.ob_section_info));
         Ui.valueRow(this, body, getString(R.string.ob_device_check), "", v -> startActivity(new Intent(this, DeviceCheckActivity.class)));

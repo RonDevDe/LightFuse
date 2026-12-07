@@ -26,7 +26,19 @@ public final class ObPrefs {
         return c.getApplicationContext().getSharedPreferences("openbracket", Context.MODE_PRIVATE);
     }
 
-    static String mode(Context c) { return sp(c).getString(MODE, MODE_HDR); }
+    static String mode(Context c) {
+        String m = sp(c).getString(MODE, MODE_HDR);
+        // twilight (the former night mode) is a test feature: switched off it falls back to photo
+        return MODE_NIGHT.equals(m) && !twilight(c) ? MODE_PHOTO : m;
+    }
+    /** Developer option: the twilight mode (multi-frame with anchor points), off by default (0.5.5). */
+    static final String TWILIGHT = "ob_dev_twilight";
+    static boolean twilight(Context c) { return flag(c, TWILIGHT, false); }
+    static void setTwilight(Context c, boolean on) {
+        setFlag(c, TWILIGHT, on);
+        if( !on && MODE_NIGHT.equals(sp(c).getString(MODE, MODE_HDR)) )
+            setMode(c, MODE_PHOTO);
+    }
     static void setMode(Context c, String m) { sp(c).edit().putString(MODE, m).apply(); }
     static boolean flag(Context c, String key, boolean def) { return sp(c).getBoolean(key, def); }
     static void setFlag(Context c, String key, boolean on) { sp(c).edit().putBoolean(key, on).apply(); }
