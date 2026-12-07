@@ -524,7 +524,7 @@ public class CoreTest {
         assertEquals(SuperHdr.DEEP, back.superTone);
         assertEquals("k1", back.look);
         assertEquals(150, back.sliders[2]);
-        assertEquals(100, MergeRecipe.parse("amount=x;nonsense").superAmount);
+        assertEquals(70, MergeRecipe.parse("amount=x;nonsense").superAmount);
         assertEquals(6, MergeRecipe.builtIn().length);
         assertTrue(MergeRecipe.night().calmLights);
         MergeRecipe raw = new MergeRecipe();
@@ -657,5 +657,52 @@ public class CoreTest {
         HdrMerge.excludeSpots(p, java.util.Collections.singletonList(new FlareSpots.Spot(0.5f, 0.5f, 0.05f)));
         assertEquals(0f, p.keep[2][15*w+20-6], 1e-6f);
         assertEquals(1f, p.keep[2][15*w+20], 1e-6f);
+    }
+
+    @Test public void mergeInfoStepsGroupHalfStops() {
+        assertEquals("-2 / 0 (3×) / +1.5", MergeInfo.steps(new float[]{-2.04f, -0.1f, 0f, 0.1f, 1.46f}));
+        assertEquals("", MergeInfo.steps(null));
+    }
+
+    @Test public void nightStagesFiveByThree() {
+        double[] e = NightTracker.stageEvs(5, 3);
+        assertEquals(15, e.length);
+        assertEquals(-2.0, e[0], 1e-9);
+        assertEquals(-2.0, e[2], 1e-9);
+        assertEquals(0.0, e[7], 1e-9);
+        assertEquals(2.0, e[14], 1e-9);
+        assertEquals(-2.0, NightTracker.stageEvs(3, 1)[0], 1e-9);
+    }
+
+    @Test public void normalizedTrackingFindsShiftAcrossExposure() {
+        int w = 64, h = 48;
+        java.util.Random rnd = new java.util.Random(3);
+        int[] ref = new int[w*h], cur = new int[w*h];
+        for(int i=0;i<ref.length;i++)
+            ref[i] = 20 + rnd.nextInt(60);
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                int sx = Math.max(0, Math.min(w-1, x-2)), sy = Math.max(0, Math.min(h-1, y+1));
+                cur[y*w+x] = Math.min(255, ref[sy*w+sx]*3); // brighter step, moved by (2, -1)
+            }
+        float[] cost = new float[1];
+        int[] off = NightTracker.trackNormalized(ref, cur, w, h, new int[]{30, 20}, 4, cost);
+        assertEquals(2, off[0]);
+        assertEquals(-1, off[1]);
+        assertTrue(cost[0] < 0.1f);
+    }
+
+    @Test public void noiseDoesNotMakeDarkFramesSharp() {
+        int w = 96, h = 64;
+        java.util.Random rnd = new java.util.Random(5);
+        int[] sharp = new int[w*h], blurred = new int[w*h];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++) {
+                int v = x > 48 ? 30 : 4;
+                sharp[y*w+x] = Math.max(0, v + rnd.nextInt(5)-2);
+                int b = x > 52 ? 30 : x < 44 ? 4 : 4 + (x-44)*26/8;
+                blurred[y*w+x] = Math.max(0, b + rnd.nextInt(5)-2);
+            }
+        assertTrue(FrameAnalysis.edgeSharpness(sharp, w, h) > FrameAnalysis.edgeSharpness(blurred, w, h));
     }
 }

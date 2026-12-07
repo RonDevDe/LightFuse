@@ -140,6 +140,51 @@ final class MediaRepo {
             throw new IllegalStateException("not renamed");
     }
 
+    /** Moves a picture to another folder such as "Pictures/Urlaub/". Throws SecurityException for files of other apps. */
+    static void move(Context c, Uri u, String relative) {
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
+        if( c.getContentResolver().update(u, v, null, null) < 1 )
+            throw new IllegalStateException("not moved");
+    }
+
+    /** Folders below DCIM and Pictures that hold pictures, sorted. */
+    static java.util.TreeSet<String> folders(Context c) {
+        java.util.TreeSet<String> r = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try( Cursor q = c.getContentResolver().query(collection(), new String[]{MediaStore.MediaColumns.RELATIVE_PATH}, null, null, null) ) {
+            while( q != null && q.moveToNext() ) {
+                String p = q.getString(0);
+                if( p != null && (p.startsWith("DCIM/") || p.startsWith("Pictures/")) )
+                    r.add(p.endsWith("/") ? p : p + "/");
+            }
+        }
+        catch(RuntimeException e) {
+            Log.w(TAG, "no folders", e);
+        }
+        return r;
+    }
+
+    /** Exposure time times ISO of each picture from its EXIF, 0 where unknown; null if none is known. */
+    static double[] exposures(Context c, List<Uri> uris) {
+        double[] r = new double[uris.size()];
+        boolean any = false;
+        for(int i=0;i<r.length;i++) {
+            try( InputStream in = c.getContentResolver().openInputStream(uris.get(i)) ) {
+                if( in == null )
+                    continue;
+                ExifInterface e = new ExifInterface(in);
+                double t = e.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0);
+                double iso = e.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0);
+                if( t > 0 && iso > 0 ) {
+                    r[i] = t*iso;
+                    any = true;
+                }
+            }
+            catch(IOException | RuntimeException ignored) { }
+        }
+        return any ? r : null;
+    }
+
     static PhotoItem queryOne(Context c, long id) {
         List<PhotoItem> l = query(c, MediaStore.Images.Media._ID + "=?", new String[]{String.valueOf(id)});
         return l.isEmpty() ? null : l.get(0);
@@ -371,7 +416,7 @@ final class MediaRepo {
     }
 
     /** Stores a finished JPEG. Beside placeBeside when given, otherwise in the main folder. */
-    static Uri saveFinished(Context c, Bitmap bitmap, String name, Uri placeBeside, Uri metadataFrom, boolean keepMetadata) throws IOException {
+    static Uri saveFinished(Context c, Bitmap bitmap, String name, Uri placeBeside, Uri metadataFrom, boolean keepMetadata, String description) throws IOException {
         ContentResolver cr = c.getContentResolver();
         Uri collection = CaptureStore.images(c);
         String relative = ObPrefs.relativeMain(c);
@@ -393,7 +438,7 @@ final class MediaRepo {
                     throw new IOException("cannot write file");
             }
             if( keepMetadata && metadataFrom != null )
-                copyExif(c, metadataFrom, u);
+                copyExif(c, metadataFrom, u, description);
             CaptureStore.publish(c, u);
             done = true;
             return u;
@@ -404,7 +449,8 @@ final class MediaRepo {
         }
     }
 
-    private static void copyExif(Context c, Uri from, Uri to) {
+    /** Also marks the picture as made by LightFuse; the exposure values stay those of the reference frame. */
+    private static void copyExif(Context c, Uri from, Uri to, String description) {
         try( InputStream in = c.getContentResolver().openInputStream(originalUri(c, from));
              ParcelFileDescriptor f = c.getContentResolver().openFileDescriptor(to, "rw") ) {
             if( in == null || f == null )
@@ -415,6 +461,11 @@ final class MediaRepo {
                 String a = src.getAttribute(t);
                 if( a != null )
                     dst.setAttribute(t, a);
+            }
+            dst.setAttribute(ExifInterface.TAG_SOFTWARE, Ui.appName(c));
+            if( description != null ) {
+                dst.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, description);
+                dst.setAttribute(ExifInterface.TAG_USER_COMMENT, description);
             }
             dst.saveAttributes();
         }

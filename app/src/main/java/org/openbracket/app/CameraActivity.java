@@ -62,6 +62,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     private ObCameraInterface bridge;
     private ObLocation location;
     private ZoneOverlay zones;
+    FocusOverlay focus;
     private LinearLayout header, lensRow, modeRow, autoRow;
     private ImageView thumb;
     private View shutter, shutterDot;
@@ -73,13 +74,28 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
 
     // night mode
     private NightOverlay night;
-    private static final long NIGHT_MS = 150, NIGHT_TIMEOUT_MS = 6000;
+    /** Idle analysis about 30 % slower than before, so the points stay calm; faster while shooting. */
+    private static final long NIGHT_MS = 200, NIGHT_ACTIVE_MS = 100, NIGHT_TIMEOUT_MS = 6000, PHASE1_STEP_MS = 1200, FRAME_WAIT_MS = 4000;
     private static final int NIGHT_W = 192;
+    private static final int PHASE_IDLE = 0, PHASE_CHECK = 1, PHASE_SHOOT = 2;
     private int[] nightRef, nightPoints = new int[0];
     private int nightH;
-    private long steadySince = -1, stillSince = -1, nightPressed = -1;
+    private long steadySince = -1, stillSince = -1, nightPressed = -1, lastPick;
     private volatile float gyro;
     private boolean nightSteady, nightStill;
+    private int phase = PHASE_IDLE;
+    private long phaseStart;
+    private final List<int[]> checkLumas = new ArrayList<>();
+    private int checkStep;
+    private int[] lastLuma;
+    /** Read by the camera thread before every further frame. */
+    private volatile boolean gateOpen;
+    private volatile double lastMoved;
+    private volatile long frameWaitSince;
+    private volatile int framesTaken;
+    private final List<Float> frameMotion = java.util.Collections.synchronizedList(new ArrayList<>());
+    private int nightTotal;
+    private double[] nightEvs;
     private android.hardware.SensorManager sensors;
     private final android.hardware.SensorEventListener gyroListener = new android.hardware.SensorEventListener() {
         @Override public void onSensorChanged(android.hardware.SensorEvent e) {
@@ -98,19 +114,14 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             if( paused || !nightMode() )
                 return;
             trackNight();
-            main.postDelayed(this, NIGHT_MS);
+            main.postDelayed(this, phase == PHASE_IDLE ? NIGHT_MS : NIGHT_ACTIVE_MS);
         }
     };
 
-    /** Follows the control points between preview frames and decides whether the phone is steady. */
-    private void trackNight() {
-        View v = preview.getView();
-        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 )
-            return;
-        int h = Math.max(1, NIGHT_W*v.getHeight()/v.getWidth());
+    private int[] previewLuma(View v, int h) {
         Bitmap b = ((TextureView)v).getBitmap(NIGHT_W, h);
         if( b == null )
-            return;
+            return null;
         int[] px = new int[NIGHT_W*h];
         b.getPixels(px, 0, NIGHT_W, 0, 0, NIGHT_W, h);
         b.recycle();
@@ -118,76 +129,230 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             int c = px[i];
             px[i] = (54*((c>>16)&255) + 183*((c>>8)&255) + 19*(c&255))>>8;
         }
+        return px;
+    }
+
+    /**
+     * Follows the control points in the viewfinder. Before the shutter the points stay as long as
+     * they can be found and only lost ones are replaced, so they no longer jump around. After the
+     * shutter the reference is fixed: phase 1 tries the darkest, the brightest and the middle
+     * exposure and keeps the points seen in all three; in phase 2 every frame waits until the
+     * points are green again, and the preview keeps running between the frames.
+     */
+    private void trackNight() {
+        View v = preview.getView();
+        if( !(v instanceof TextureView) || !((TextureView)v).isAvailable() || v.getWidth() == 0 )
+            return;
+        int h = Math.max(1, NIGHT_W*v.getHeight()/v.getWidth());
+        int[] px = previewLuma(v, h);
+        if( px == null )
+            return;
+        lastLuma = px;
         long now = SystemClock.uptimeMillis();
-        double moved;
-        int[] offsets = new int[0];
-        boolean dark;
         if( nightRef == null || nightH != h ) {
             nightRef = px;
             nightH = h;
-            nightPoints = NightTracker.pick(px, NIGHT_W, h);
+            nightPoints = NightTracker.pickStable(px, NIGHT_W, h, new int[0], NightTracker.MAX_POINTS);
+            lastPick = now;
         }
-        dark = nightPoints.length == 0;
-        if( !dark ) {
-            offsets = NightTracker.track(nightRef, px, NIGHT_W, h, nightPoints, 8);
-            moved = NightTracker.movement(offsets);
-            if( moved > 5 ) { // start again from here, the old points are gone
-                nightRef = px;
-                nightPoints = NightTracker.pick(px, NIGHT_W, h);
+        int n = nightPoints.length/2;
+        float[] cost = new float[n];
+        int[] offsets = n == 0 ? new int[0] : NightTracker.trackNormalized(nightRef, px, NIGHT_W, h, nightPoints, phase == PHASE_IDLE ? 6 : 10, cost);
+        int[] levels = new int[n];
+        List<Integer> found = new ArrayList<>();
+        for(int i=0;i<n;i++) {
+            double d = Math.hypot(offsets[i*2], offsets[i*2+1]);
+            levels[i] = cost[i] > 0.6f ? 3 : NightTracker.level(d); // 3: lost
+            if( levels[i] < 3 )
+                found.add(i);
+        }
+        double moved;
+        if( !found.isEmpty() ) {
+            int[] good = new int[found.size()*2];
+            for(int k=0;k<found.size();k++) {
+                good[k*2] = offsets[found.get(k)*2];
+                good[k*2+1] = offsets[found.get(k)*2+1];
             }
+            moved = NightTracker.movement(good);
         }
-        else {
-            moved = gyro > 0.03f ? 2 : gyro > 0.006f ? 0.5 : 0;
-            if( nightRef != null && now % 3000 < NIGHT_MS ) // look again for points now and then
-                nightRef = null;
+        else
+            moved = gyro > 0.03f ? 3 : gyro > 0.012f ? 1.2 : gyro > 0.006f ? 0.5 : 0;
+        lastMoved = moved;
+        if( phase == PHASE_IDLE ) {
+            // points follow the phone; lost ones are replaced, at most every 600 ms
+            if( moved >= 2.0 || found.size() < n ) {
+                List<Integer> keep = new ArrayList<>();
+                for(int i : found) {
+                    keep.add(nightPoints[i*2]+offsets[i*2]);
+                    keep.add(nightPoints[i*2+1]+offsets[i*2+1]);
+                }
+                int[] k = new int[keep.size()];
+                for(int i=0;i<k.length;i++)
+                    k[i] = keep.get(i);
+                nightRef = px;
+                nightPoints = now-lastPick > 600 ? NightTracker.pickStable(px, NIGHT_W, h, k, NightTracker.MAX_POINTS) : k;
+                if( now-lastPick > 600 )
+                    lastPick = now;
+                offsets = new int[nightPoints.length];
+                levels = new int[nightPoints.length/2];
+            }
+            else if( found.size() < NightTracker.MAX_POINTS && now-lastPick > 2000 ) {
+                nightPoints = NightTracker.pickStable(nightRef, NIGHT_W, h, nightPoints, NightTracker.MAX_POINTS);
+                offsets = java.util.Arrays.copyOf(offsets, nightPoints.length);
+                levels = java.util.Arrays.copyOf(levels, nightPoints.length/2);
+                lastPick = now;
+            }
         }
         boolean steadyNow = moved < 0.75, stillNow = moved < 0.3 && gyro < 0.006f;
         steadySince = steadyNow ? (steadySince < 0 ? now : steadySince) : -1;
         stillSince = stillNow ? (stillSince < 0 ? now : stillSince) : -1;
-        if( !steadyNow ) {
-            nightRef = px; // the reference follows a moving phone
-            nightPoints = NightTracker.pick(px, NIGHT_W, h);
-        }
-        nightSteady = steadySince >= 0 && now-steadySince > 500;
+        nightSteady = steadySince >= 0 && now-steadySince > 300;
         nightStill = stillSince >= 0 && now-stillSince > 1500;
+
         float scale = v.getWidth()/(float)NIGHT_W;
         int[] loc = new int[2], over = new int[2];
         v.getLocationOnScreen(loc);
         night.getLocationOnScreen(over);
         float ox = loc[0]-over[0], oy = loc[1]-over[1];
         float[] ref = new float[nightPoints.length], cur = new float[nightPoints.length];
-        for(int i=0;i<nightPoints.length;i+=2) {
+        for(int i=0;i+1<nightPoints.length;i+=2) {
             ref[i] = ox+nightPoints[i]*scale;
             ref[i+1] = oy+nightPoints[i+1]*scale;
             cur[i] = ref[i]+(i < offsets.length ? offsets[i] : 0)*scale;
             cur[i+1] = ref[i+1]+(i+1 < offsets.length ? offsets[i+1] : 0)*scale;
         }
-        String status;
-        int colour;
-        if( nightPressed >= 0 )
+        // centre indicator: mean offset of the points found
+        float dotX = 0, dotY = 0;
+        if( !found.isEmpty() ) {
+            for(int i : found) {
+                dotX += offsets[i*2];
+                dotY += offsets[i*2+1];
+            }
+            dotX = dotX/found.size()*scale;
+            dotY = dotY/found.size()*scale;
+        }
+        int level = NightTracker.level(moved);
+        String status, bar = null;
+        float progress = -1f;
+        if( phase == PHASE_CHECK ) {
+            long t = now-phaseStart;
+            progress = Math.min(1f, t/(3f*PHASE1_STEP_MS))*0.2f;
+            bar = getString(R.string.ob_night_phase1, Math.max(1, (int)Math.ceil((3*PHASE1_STEP_MS-t)/1000.0)));
+            status = getString(R.string.ob_night_hold);
+            stepCheck(t, px);
+        }
+        else if( phase == PHASE_SHOOT ) {
+            int done = Math.min(framesTaken, nightTotal);
+            progress = 0.2f + 0.8f*done/Math.max(1, nightTotal);
+            double ev = nightEvs != null && done < nightEvs.length ? nightEvs[done] : 0;
+            bar = getString(R.string.ob_night_phase2, Math.min(done+1, nightTotal), nightTotal, String.format(Locale.GERMANY, "%+.0f", ev));
+            status = getString(level == 0 ? R.string.ob_night_hold : level == 1 ? R.string.ob_night_slight : R.string.ob_night_wait_still);
+            // the camera thread asks before each frame; green and calm for a moment opens it
+            boolean waitedTooLong = frameWaitSince > 0 && now-frameWaitSince > FRAME_WAIT_MS;
+            gateOpen = (level == 0 && nightSteady) || waitedTooLong;
+        }
+        else if( nightPressed >= 0 )
             status = getString(R.string.ob_night_waiting);
-        else if( dark )
+        else if( nightPoints.length == 0 )
             status = getString(R.string.ob_night_too_dark);
         else
             status = getString(nightStill ? R.string.ob_night_tripod : nightSteady ? R.string.ob_night_steady : R.string.ob_night_moving);
-        colour = nightSteady ? 0xFF4CD48A : 0xFFE5A23A;
-        night.show(ref, cur, status, colour);
-        if( nightPressed >= 0 && !capturing && (nightSteady || now-nightPressed > NIGHT_TIMEOUT_MS) ) {
+        int colour = level == 0 ? 0xFF4CD48A : level == 1 ? 0xFFE5C33A : 0xFFE5484D;
+        night.show(ref, cur, levels, status, colour, phase != PHASE_IDLE, dotX, dotY, level, progress, bar);
+        if( nightPressed >= 0 && !capturing && phase == PHASE_IDLE && (nightSteady || now-nightPressed > NIGHT_TIMEOUT_MS) ) {
             nightPressed = -1;
+            busy.setVisibility(View.GONE);
+            startCheck();
+        }
+    }
+
+    /** Phase 1: the reference stays fixed, then dark, bright and middle exposure in turn. */
+    private void startCheck() {
+        if( lastLuma == null ) {
+            startNight();
+            return;
+        }
+        phase = PHASE_CHECK;
+        phaseStart = SystemClock.uptimeMillis();
+        nightRef = lastLuma;
+        if( nightPoints.length == 0 )
+            nightPoints = NightTracker.pickStable(nightRef, NIGHT_W, nightH, new int[0], NightTracker.MAX_POINTS);
+        checkLumas.clear();
+        checkStep = 0;
+        setPreviewEv(-1);
+        shutter.setEnabled(true);
+    }
+
+    /** Preview exposure for phase 1: -1 dark, 0 metered, 1 bright, about two stops each. */
+    private void setPreviewEv(int which) {
+        if( !preview.supportsExposures() )
+            return;
+        int min = preview.getMinimumExposure(), max = preview.getMaximumExposure();
+        preview.setExposure(which < 0 ? Math.max(min, min/2) : which > 0 ? Math.min(max, max/2) : 0);
+    }
+
+    private void stepCheck(long t, int[] px) {
+        int want = (int)(t/PHASE1_STEP_MS);
+        if( want <= checkStep )
+            return;
+        checkLumas.add(px); // the last preview of the step, settled at that exposure
+        checkStep = want;
+        if( checkStep == 1 )
+            setPreviewEv(1);
+        else if( checkStep == 2 )
+            setPreviewEv(0);
+        else {
+            int[] kept = NightTracker.survivors(checkLumas, NIGHT_W, nightH, nightPoints);
+            if( kept.length > 0 )
+                nightPoints = kept;
+            nightRef = px;
             startNight();
         }
     }
 
     private void startNight() {
         CameraController c = preview.getCameraController();
-        if( c == null || capturing )
+        if( c == null || capturing ) {
+            phase = PHASE_IDLE;
             return;
-        int frames = ObPrefs.nightFrames(this) | 1;
-        c.setExpoBracketingNImages(frames);
+        }
+        nightEvs = NightTracker.stageEvs(ObPrefs.nightStages(this), ObPrefs.nightPerStage(this));
+        nightTotal = nightEvs.length;
+        framesTaken = 0; // every frame, the first too, passes the gate
+        frameMotion.clear();
+        frameWaitSince = SystemClock.uptimeMillis();
+        gateOpen = false;
+        phase = PHASE_SHOOT;
+        c.setExpoBracketingNImages(nightTotal);
         c.setExpoBracketingStops(2.0);
-        c.setExpoBracketingEvs(NightTracker.evs(frames, ObPrefs.nightDark(this)));
+        c.setExpoBracketingEvs(nightEvs);
         c.setNightMaxExposure((nightStill ? ObPrefs.nightStillMs(this) : ObPrefs.nightHandMs(this))*1000000L);
+        c.setSlowBurstGate(() -> {
+            if( !gateOpen )
+                return false;
+            frameMotion.add((float)lastMoved);
+            framesTaken++;
+            gateOpen = false;
+            frameWaitSince = SystemClock.uptimeMillis();
+            return true;
+        });
         preview.takePicturePressed(false, false);
+    }
+
+    /** The night series ended or failed: back to the normal viewfinder. */
+    private void endNight() {
+        CameraController c = preview.getCameraController();
+        if( c != null )
+            c.setSlowBurstGate(null);
+        if( phase != PHASE_IDLE && seriesBase != null && FileNamer.isNight(seriesBase) ) {
+            float[] m = new float[frameMotion.size()];
+            for(int i=0;i<m.length;i++)
+                m[i] = frameMotion.get(i);
+            NightLog.put(seriesBase, m);
+        }
+        phase = PHASE_IDLE;
+        nightRef = null;
+        setPreviewEv(0);
     }
 
     private final Runnable meter = new Runnable() {
@@ -221,6 +386,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         root.addView(holder, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         zones = new ZoneOverlay(this, this);
         root.addView(zones, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        focus = new FocusOverlay(this);
+        root.addView(focus, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         night = new NightOverlay(this);
         night.setVisibility(View.GONE);
         root.addView(night, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
@@ -294,6 +461,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         });
         setContentView(root);
         preview = new Preview(bridge, holder);
+        focus.attach(preview);
     }
 
     private GradientDrawable rounded(int fill, int stroke, float radius) {
@@ -375,7 +543,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
                     v -> MergeOptionsUi.chooseSeries(this, () -> { rebuildHeader(); reopen(); })), gap());
         }
         else if( nightMode() ) {
-            header.addView(glassChip(ObPrefs.nightFrames(this) + "×", true, v -> startActivity(new Intent(this, SettingsActivity.class))), gap());
+            header.addView(glassChip(ObPrefs.nightStages(this) + "×" + ObPrefs.nightPerStage(this), true, v -> startActivity(new Intent(this, SettingsActivity.class))), gap());
         }
         if( !video ) {
             header.addView(glassChip(ObPrefs.raw(this) ? "RAW+JPEG" : "JPEG", ObPrefs.raw(this), v -> {
@@ -638,7 +806,11 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
             preview.takePicturePressed(false, false);
             return;
         }
-        if( capturing || preview.getCameraController() == null )
+        if( phase == PHASE_CHECK ) { // a second press cancels the night check
+            endNight();
+            return;
+        }
+        if( capturing || phase != PHASE_IDLE || preview.getCameraController() == null )
             return;
         CameraController c = preview.getCameraController();
         Session.finish(this);
@@ -651,13 +823,14 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         seriesBase = FileNamer.name(ObPrefs.namePattern(this), new Date(), modeTag, active == null ? null : active.zoomLabel)
                 + (nightMode() ? FileNamer.NIGHT : "");
         c.setNightMaxExposure(0);
+        c.setSlowBurstGate(null);
         if( nightMode() ) {
             if( ObPrefs.nightWait(this) && !nightSteady ) {
                 nightPressed = SystemClock.uptimeMillis();
                 busy.setVisibility(View.VISIBLE);
             }
             else
-                startNight();
+                startCheck();
             return;
         }
         if( ObPrefs.MODE_HDR.equals(ObPrefs.mode(this)) ) {
@@ -675,7 +848,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     void onCaptureStarted() {
         capturing = true;
         runOnUiThread(() -> {
-            busy.setVisibility(View.VISIBLE);
+            if( phase != PHASE_SHOOT ) // the night overlay shows its own progress
+                busy.setVisibility(View.VISIBLE);
             shutter.setEnabled(false);
         });
     }
@@ -684,6 +858,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
 
     void onCaptureFailed() {
         runOnUiThread(() -> {
+            if( phase != PHASE_IDLE )
+                endNight();
             capturing = false;
             busy.setVisibility(View.GONE);
             shutter.setEnabled(true);
@@ -696,7 +872,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     }
 
     private String frameName(int i, int total, String extension) {
-        return total == 1 ? seriesBase + "." + extension : seriesBase + "_" + i + "." + extension;
+        return total == 1 ? seriesBase + "." + extension : seriesBase + "_" + (total > 10 ? String.format(Locale.ROOT, "%02d", i) : String.valueOf(i)) + "." + extension;
     }
 
     /** Copies of the frames are written in the order they arrive, on one background thread. */
@@ -747,6 +923,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
     }
 
     private void afterSaved() {
+        if( phase != PHASE_IDLE )
+            endNight();
         capturing = false;
         busy.setVisibility(View.GONE);
         shutter.setEnabled(true);
@@ -835,6 +1013,7 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         main.removeCallbacks(nightLoop);
         nightRef = null;
         nightPressed = -1;
+        phase = PHASE_IDLE;
         if( sensors != null )
             sensors.unregisterListener(gyroListener);
         if( on ) {
@@ -849,6 +1028,8 @@ public final class CameraActivity extends Activity implements ZoneOverlay.Listen
         paused = true;
         main.removeCallbacks(nightLoop);
         nightPressed = -1;
+        if( phase == PHASE_CHECK )
+            endNight();
         if( sensors != null )
             sensors.unregisterListener(gyroListener);
         main.removeCallbacks(meter);

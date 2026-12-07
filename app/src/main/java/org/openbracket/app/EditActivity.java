@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
 
 /** Four sliders plus looks. Every save writes a new variant; the source is never changed. */
 public final class EditActivity extends Activity {
-    private static final String EXTRA_URI = "uri", EXTRA_NAME = "name", EXTRA_META = "meta", EXTRA_NEW = "new", EXTRA_RECIPE = "recipe", EXTRA_SESSION = "session";
+    private static final String EXTRA_URI = "uri", EXTRA_NAME = "name", EXTRA_META = "meta", EXTRA_NEW = "new", EXTRA_RECIPE = "recipe", EXTRA_SESSION = "session", EXTRA_INFO = "info";
     private static final int[] CATEGORY_NAMES = {R.string.ob_cat_natural, R.string.ob_cat_colour, R.string.ob_cat_landscape,
             R.string.ob_cat_mono, R.string.ob_cat_night, R.string.ob_cat_creative, R.string.ob_cat_film, R.string.ob_cat_super};
 
@@ -80,12 +80,12 @@ public final class EditActivity extends Activity {
     }
 
     /** Merged picture from the review. session is false for a series opened from the gallery. */
-    static void openMerged(Activity a, Uri picture, Uri metadata, String base, boolean session) {
+    static void openMerged(Activity a, Uri picture, Uri metadata, String base, boolean session, String info) {
         String name = base + "_HDR.jpg";
         if( !session )
             name = SeriesName.variantName(name, System.currentTimeMillis()/1000);
         a.startActivity(new Intent(a, EditActivity.class).putExtra(EXTRA_URI, picture).putExtra(EXTRA_META, metadata)
-                .putExtra(EXTRA_NAME, name).putExtra(EXTRA_NEW, true).putExtra(EXTRA_SESSION, session).putExtra(EXTRA_RECIPE, true));
+                .putExtra(EXTRA_NAME, name).putExtra(EXTRA_NEW, true).putExtra(EXTRA_SESSION, session).putExtra(EXTRA_RECIPE, true).putExtra(EXTRA_INFO, info));
     }
 
     private final SeekBar.OnSeekBarChangeListener change = new SeekBar.OnSeekBarChangeListener() {
@@ -146,7 +146,7 @@ public final class EditActivity extends Activity {
         int[] labels = {R.string.ob_warmth, R.string.ob_contrast, R.string.ob_saturation, R.string.ob_brightness};
         for(int i=0;i<4;i++)
             sliders[i] = addSlider(controls, labels[i], 100, 200);
-        strength = addSlider(controls, R.string.ob_strength, 100, 100);
+        strength = addSlider(controls, R.string.ob_strength, MergeRecipe.DEFAULT_AMOUNT, 100);
         scroll.addView(controls);
         root.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 300)));
         Ui.setRoot(this, root);
@@ -514,6 +514,8 @@ public final class EditActivity extends Activity {
         final boolean keep = !ObPrefs.metadataOff(this);
         final String baseName = name;
         final String filteredName = SeriesName.variantName(name, System.currentTimeMillis()/1000);
+        final String info = getIntent().getStringExtra(EXTRA_INFO);
+        final String filteredInfo = (info == null ? Ui.appName(this) : info) + (look == null ? "" : getString(R.string.ob_exif_filter, lookName(look), strength.getProgress()));
         final Uri beside = newPicture ? null : source;
         worker.execute(new Runnable() {
             @Override public void run() {
@@ -523,7 +525,7 @@ public final class EditActivity extends Activity {
                     in = fullSize(app, source);
                     if( in != null ) {
                         if( writeBase )
-                            MediaRepo.saveFinished(app, in, baseName, beside, metadataSource, keep);
+                            MediaRepo.saveFinished(app, in, baseName, beside, metadataSource, keep, info);
                         if( writeFiltered ) {
                             if( tone != 0 )
                                 out = styled(in, superBase(in), tone, amount, m);
@@ -533,7 +535,7 @@ public final class EditActivity extends Activity {
                                 p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(m)));
                                 new Canvas(out).drawBitmap(in, 0, 0, p);
                             }
-                            MediaRepo.saveFinished(app, out, filteredName, beside, metadataSource, keep);
+                            MediaRepo.saveFinished(app, out, filteredName, beside, metadataSource, keep, filteredInfo);
                         }
                         if( session )
                             Session.markSaved(app);

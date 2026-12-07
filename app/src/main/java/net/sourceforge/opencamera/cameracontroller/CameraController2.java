@@ -1551,6 +1551,12 @@ public class CameraController2 extends CameraController {
                 if( MyDebug.LOG )
                     Log.d(TAG, "take picture after delay for next slow burst");
                 if( camera != null && hasCaptureSession() ) { // make sure camera wasn't released in the meantime
+                    java.util.function.BooleanSupplier gate = slow_burst_gate;
+                    if( gate != null && burst_type == BurstType.BURSTTYPE_EXPO && !gate.getAsBoolean() ) {
+                        // LightFuse night: the phone moves, the preview runs on and the next frame waits
+                        handler.postDelayed(this, 40);
+                        return;
+                    }
                     // check for imageQueueWouldBlock needed for focus bracketing
                     if( picture_cb.imageQueueWouldBlock(imageReaderRaw != null ? 1 : 0, 1) ) {
                         if( MyDebug.LOG ) {
@@ -1747,6 +1753,9 @@ public class CameraController2 extends CameraController {
                                     Log.d(TAG, "prepare preview for next exposure: " + exposure_time);
                                 }
                                 previewBuilder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure_time);
+                                Integer next_iso = slow_burst_capture_requests.get(n_burst_taken).get(CaptureRequest.SENSOR_SENSITIVITY);
+                                if( next_iso != null && night_request_info != null )
+                                    previewBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, next_iso); // LightFuse night: ISO changes per step
 
                                 setRepeatingRequest(previewBuilder.build());
                             }
@@ -4871,6 +4880,20 @@ public class CameraController2 extends CameraController {
 
     // LightFuse: night series, longest single exposure in ns, 0 when off
     private long night_max_exposure_time;
+    // LightFuse: exposure time and ISO of every night request, pairs
+    private volatile long [] night_request_info;
+    // LightFuse: asked before every further frame of a slow burst; false waits and asks again
+    private volatile java.util.function.BooleanSupplier slow_burst_gate;
+
+    @Override
+    public void setSlowBurstGate(java.util.function.BooleanSupplier gate) {
+        this.slow_burst_gate = gate;
+    }
+
+    @Override
+    public long [] getNightRequestInfo() {
+        return night_request_info;
+    }
 
     @Override
     public void setNightMaxExposure(long ns) {
@@ -7541,6 +7564,36 @@ public class CameraController2 extends CameraController {
 
                 int n_half_images = expo_bracketing_n_images/2;
                 final double scale = Math.pow(2.0, expo_bracketing_stops/(double)n_half_images);
+                // LightFuse night: one request per frame with its own time and ISO. Brighter steps
+                // first get a longer time up to the allowed limit, then a higher ISO, so the JPEG
+                // keeps more tones in the dark. The camera takes them one after the other.
+                double [] night_evs = expo_bracketing_evs;
+                boolean night_series = night_max_exposure_time > 0 && night_evs != null && night_evs.length == expo_bracketing_n_images
+                        && iso_range != null && stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY) != null;
+                if( night_series ) {
+                    int night_iso = stillBuilder.get(CaptureRequest.SENSOR_SENSITIVITY);
+                    double light = (double)night_iso*base_exposure_time;
+                    long limit = Math.min(night_max_exposure_time, max_exposure_time);
+                    night_request_info = new long[night_evs.length*2];
+                    for(int i=0;i<night_evs.length;i++) {
+                        double want = light*Math.pow(2.0, night_evs[i]);
+                        long time = Math.max(min_exposure_time, Math.min(limit, (long)(want/night_iso)));
+                        int iso = (int)Math.round(want/time);
+                        iso = Math.max(iso_range.getLower(), Math.min(iso_range.getUpper(), iso));
+                        if( iso == iso_range.getLower() )
+                            time = Math.max(min_exposure_time, Math.min(max_exposure_time, (long)(want/iso)));
+                        stillBuilder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time);
+                        stillBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
+                        stillBuilder.set(CaptureRequest.SENSOR_FRAME_DURATION, time);
+                        stillBuilder.setTag(new RequestTagObject(i == night_evs.length-1 ? RequestTagType.CAPTURE : RequestTagType.CAPTURE_BURST_IN_PROGRESS));
+                        requests.add(stillBuilder.build());
+                        night_request_info[i*2] = time;
+                        night_request_info[i*2+1] = iso;
+                    }
+                    n_half_images = 0;
+                }
+                if( !night_series ) {
+                night_request_info = null;
 
                 if( MyDebug.LOG ) {
                     Log.d(TAG, "taking expo bracketing with n_images: " + expo_bracketing_n_images);
@@ -7649,6 +7702,7 @@ public class CameraController2 extends CameraController {
                     }
                 }
 
+                }
                 burst_single_request = true;
                 }
                 else {
@@ -7796,6 +7850,9 @@ public class CameraController2 extends CameraController {
                                     Log.d(TAG, "prepare preview for next exposure: " + exposure_time);
                                 }
                                 previewBuilder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure_time);
+                                Integer next_iso = slow_burst_capture_requests.get(n_burst_taken).get(CaptureRequest.SENSOR_SENSITIVITY);
+                                if( next_iso != null && night_request_info != null )
+                                    previewBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, next_iso); // LightFuse night: ISO changes per step
 
                                 setRepeatingRequest(previewBuilder.build());
                             }

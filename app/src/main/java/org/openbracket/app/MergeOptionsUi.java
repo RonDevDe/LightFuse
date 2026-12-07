@@ -56,7 +56,7 @@ final class MergeOptionsUi {
     /** Fills body. withSeries adds the series length, which works from the next picture on. */
     static void build(Activity a, LinearLayout body, Store store, boolean withSeries, Runnable rebuild) {
         MergeRecipe o = store.get();
-        final Switch[] needOwn = new Switch[4];
+        final Switch[] needOwn = new Switch[5];
         Ui.switchRow(a, body, a.getString(R.string.ob_own_merger), a.getString(R.string.ob_own_merger_hint), o.ownMerger, (b, on) -> {
             MergeRecipe r = store.get();
             r.ownMerger = on;
@@ -84,6 +84,11 @@ final class MergeOptionsUi {
             r.removeSpots = on;
             store.set(r);
         });
+        needOwn[4] = Ui.switchRow(a, body, a.getString(R.string.ob_denoise), a.getString(R.string.ob_denoise_hint), o.denoise, (b, on) -> {
+            MergeRecipe r = store.get();
+            r.denoise = on;
+            store.set(r);
+        });
         for(Switch s : needOwn)
             s.setEnabled(o.ownMerger);
         final TextView[] tone = new TextView[1], sup = new TextView[1];
@@ -107,28 +112,44 @@ final class MergeOptionsUi {
                 sup[0].setText(superName(a, r));
             }).show();
         });
-        SeekBar amount = new SeekBar(a);
-        amount.setMax(100);
-        amount.setProgress(o.superAmount);
-        amount.setContentDescription(a.getString(R.string.ob_strength));
-        amount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean u) {
-                if( !u )
-                    return;
-                MergeRecipe r = store.get();
-                r.superAmount = p;
-                store.set(r);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
+        percentSlider(a, body, a.getString(R.string.ob_tone_strength), o.toneAmount, p -> {
+            MergeRecipe r = store.get();
+            r.toneAmount = p;
+            store.set(r);
         });
-        body.addView(amount, Ui.margins(a, Ui.MATCH, Ui.dp(a, 44), 0, 12, 0, 12, 0));
+        percentSlider(a, body, a.getString(R.string.ob_super_strength), o.superAmount, p -> {
+            MergeRecipe r = store.get();
+            r.superAmount = p;
+            store.set(r);
+        });
         if( withSeries ) {
             final TextView[] series = new TextView[1];
             series[0] = Ui.valueRow(a, body, a.getString(R.string.ob_series_length), seriesLabel(a, ObPrefs.series(a), ObPrefs.doubleShot(a)),
                     v -> chooseSeries(a, () -> series[0].setText(seriesLabel(a, ObPrefs.series(a), ObPrefs.doubleShot(a)))));
         }
         Ui.valueRow(a, body, a.getString(R.string.ob_recipe), a.getString(R.string.ob_recipe_choose), v -> chooseRecipe(a, store, rebuild));
+    }
+
+    interface Percent { void set(int p); }
+
+    /** A labelled slider from 0 to 100 % that shows its value. */
+    static void percentSlider(Activity a, LinearLayout body, String label, int value, Percent change) {
+        TextView t = Ui.text(a, label + ": " + value + " %", 14, 0xFFB8B8C0);
+        body.addView(t, Ui.margins(a, Ui.MATCH, Ui.WRAP, 0, 16, 8, 16, 0));
+        SeekBar amount = new SeekBar(a);
+        amount.setMax(100);
+        amount.setProgress(value);
+        amount.setContentDescription(label);
+        amount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean u) {
+                t.setText(label + ": " + p + " %");
+                if( u )
+                    change.set(p);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        body.addView(amount, Ui.margins(a, Ui.MATCH, Ui.dp(a, 44), 0, 12, 0, 12, 0));
     }
 
     static String[] builtInNames(Activity a) {

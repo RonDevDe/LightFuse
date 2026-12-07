@@ -5,10 +5,13 @@
 #   --test     führt die Unit-Tests aus
 #   (ohne)     baut die APK nach ~/lightfuse-out
 #   --install  installiert die APK per USB auf das Handy
+#   --version  gibt die Version aus app/build.gradle aus
 set -euo pipefail
 
-VERSION=0.4.0
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Version kommt aus app/build.gradle, damit sie nie von Hand nachgezogen werden muss
+VERSION="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/app/build.gradle" | head -1)"
+[ -n "$VERSION" ] || { echo "versionName in app/build.gradle nicht gefunden"; exit 1; }
 TOOLS="$HOME/.openbracket-tools"
 KEYDIR="$HOME/.openbracket-android"
 OUT="$HOME/lightfuse-out"
@@ -125,6 +128,16 @@ run_tests() {
     gradle_env
     cd "$ROOT"
     ./gradlew --no-daemon :app:testDebugUnitTest --tests 'org.openbracket.core.*'
+    # Ergebnis aus den JUnit-Berichten, Gradle zeigt es sonst nicht an
+    python3 - "$ROOT/app/build/test-results/testDebugUnitTest" <<'PY'
+import glob, sys, xml.etree.ElementTree as E
+t = f = e = s = 0
+for x in glob.glob(sys.argv[1] + "/*.xml"):
+    r = E.parse(x).getroot()
+    t += int(r.get("tests", 0)); f += int(r.get("failures", 0)); e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
+print(f"Tests run: {t}, Failures: {f}, Errors: {e}, Skipped: {s}")
+sys.exit(1 if f or e or t == 0 else 0)
+PY
 }
 
 install_apk() {
@@ -139,6 +152,7 @@ case "${1:-}" in
     --setup)   setup_jdk; setup_sdk; check ;;
     --test)    run_tests ;;
     --install) install_apk ;;
+    --version) echo "$VERSION" ;;
     "")        build ;;
-    *)         sed -n 2,7p "$0"; exit 1 ;;
+    *)         sed -n 2,8p "$0"; exit 1 ;;
 esac

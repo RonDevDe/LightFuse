@@ -1,6 +1,6 @@
 # Lizenzübersicht
 
-Stand: Version 0.4.0
+Stand: Version 0.5.0
 
 ## In der App enthalten
 

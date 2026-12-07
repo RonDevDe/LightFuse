@@ -38,10 +38,17 @@ public final class ToneOps {
         final int op;
         final float average, max, min, m, exposure, logMin, logRange, nightExposure;
         final SuperHdr.Base base;
+        /** Strength of the local methods: 0 gives Natural, 1 the full method. */
+        final float amount;
 
         /** @param small linear red, green, blue triples, w by h */
         public Scene(int op, float[] small, int w, int h) {
+            this(op, small, w, h, 1f);
+        }
+
+        public Scene(int op, float[] small, int w, int h, float amount) {
             this.op = op;
+            this.amount = Math.max(0f, Math.min(1f, amount));
             int n = w*h;
             float[] l = new float[n];
             double logs = 0;
@@ -58,8 +65,12 @@ public final class ToneOps {
             double span = Math.log(max)-Math.log(min);
             double key = span <= 0 ? 0.5 : (Math.log(max)-Math.log(average))/span;
             m = (float)(0.3+0.7*Math.pow(key, 1.4));
-            exposure = Math.max(0.25f, Math.min(Math.min(6f, 0.28f/average), 3f/max)); // lights stay below white
-            nightExposure = Math.max(0.5f, Math.min(30f, 0.13f/average));
+            // In very dark scenes the limits open up, otherwise Filmic and Night stay almost black
+            // when a few lamps are the brightest part. 0 for normal scenes, 1 below 1/250 average.
+            float dark = Math.max(0f, Math.min(1f, (float)((Math.log10(0.02)-Math.log10(average))/0.7)));
+            // lights stay below white by day; at night they may clip, as in any night photo
+            exposure = Math.max(0.25f, Math.min(Math.min(6f + 34f*dark, 0.28f/average), 3f*(1f + 200f*dark*dark)/max));
+            nightExposure = Math.max(0.5f, Math.min(30f + 90f*dark, 0.13f/average));
             logMin = (float)Math.log10(min);
             logRange = Math.max(0.1f, (float)Math.log10(max)-logMin);
             if( local(op) ) {
@@ -172,6 +183,13 @@ public final class ToneOps {
                         float v = Math.max(0f, Math.min(1f, (out[x*3+c]-black)/(1f-black)));
                         out[x*3+c] = v + mix*(v*v*(3f-2f*v)-v); // S-curve
                     }
+                }
+                if( local(s.op) && s.amount < 1f ) {
+                    // below full strength the method is mixed with Natural
+                    float k = s.amount;
+                    out[x*3] = encode(reinhard(r)) + k*(out[x*3]-encode(reinhard(r)));
+                    out[x*3+1] = encode(reinhard(g)) + k*(out[x*3+1]-encode(reinhard(g)));
+                    out[x*3+2] = encode(reinhard(b)) + k*(out[x*3+2]-encode(reinhard(b)));
                 }
             }
         }

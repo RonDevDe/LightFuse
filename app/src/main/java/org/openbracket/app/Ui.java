@@ -209,4 +209,14 @@ final class Ui {
         });
         a.setContentView(root);
     }
+
+    /** "LightFuse 0.5.0", for picture descriptions. */
+    static String appName(Context c) {
+        String v = "";
+        try {
+            v = " " + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        }
+        catch(Exception ignored) { }
+        return "LightFuse" + v;
+    }
 }

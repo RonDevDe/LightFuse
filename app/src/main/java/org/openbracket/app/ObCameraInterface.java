@@ -69,11 +69,13 @@ final class ObCameraInterface extends BasicApplicationInterface {
     @Override public boolean isExpoBracketingPref() { return isHdr() || isNight(); }
     @Override public boolean getExpoBracketingDoublePref() { return isHdr() && ObPrefs.doubleShot(activity); }
     @Override public RawPref getRawPref() {
-        // long night series would not fit into memory with RAW
-        boolean tooMany = isNight() && ObPrefs.nightFrames(activity) > 7;
-        return ObPrefs.raw(activity) && !isVideoPref() && !tooMany ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY;
+        if( isNight() ) // RAW per frame, held until the series ends, so at most NIGHT_RAW_MAX frames
+            return ObPrefs.nightRaw(activity) && ObPrefs.nightFrames(activity) <= ObPrefs.NIGHT_RAW_MAX ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY;
+        return ObPrefs.raw(activity) && !isVideoPref() ? RawPref.RAWPREF_JPEG_DNG : RawPref.RAWPREF_JPEG_ONLY;
     }
-    @Override public int getMaxRawImages() { return 14; }
+    @Override public int getMaxRawImages() { return isNight() ? Math.max(14, Math.min(ObPrefs.NIGHT_RAW_MAX, ObPrefs.nightFrames(activity))) : 14; }
+    /** Night frames go one after the other, so the viewfinder keeps running and each frame can wait for a steady phone. */
+    @Override public boolean useCamera2FastBurst() { return !isNight(); }
     @Override public int getExpoBracketingNImagesPref() { return isNight() ? ObPrefs.nightFrames(activity) : Math.max(3, ObPrefs.series(activity)); }
     @Override public double getExpoBracketingStopsPref() { return getExpoBracketingNImagesPref()-1.0; } // 2 stops between frames, also when zones are off
     @Override public boolean needsStoragePermission() { return false; }
@@ -140,6 +142,10 @@ final class ObCameraInterface extends BasicApplicationInterface {
     @Override public void cameraSetup() { activity.onCameraReady(); }
     @Override public void touchEvent(MotionEvent e) { }
     @Override public void onDrawPreview(Canvas c) { }
+    @Override public void onContinuousFocusMove(boolean start) {
+        if( activity.focus != null )
+            activity.focus.continuousMove(start);
+    }
     @Override public void onPhotoError() { activity.onCaptureFailed(); }
     @Override public void onCameraError() { activity.onCaptureFailed(); }
     @Override public void onFailedStartPreview() { activity.onCaptureFailed(); }

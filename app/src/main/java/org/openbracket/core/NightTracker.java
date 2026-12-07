@@ -103,11 +103,216 @@ public final class NightTracker {
         return m[m.length/2];
     }
 
-    /** Exposure values of a night series: the dark frames first, the rest at the metered exposure. */
+    /**
+     * Exposure steps of a night series: stages steps evenly from dark to bright around the metered
+     * exposure, each taken perStage times, the darkest first. 5 stages give -2, -1, 0, +1, +2 EV.
+     */
+    public static double[] stageEvs(int stages, int perStage) {
+        stages = Math.max(1, stages);
+        perStage = Math.max(1, perStage);
+        double[] e = new double[stages*perStage];
+        double step = stages >= 5 ? 1.0 : 2.0;
+        for(int s=0;s<stages;s++)
+            for(int k=0;k<perStage;k++)
+                e[s*perStage+k] = (s - (stages-1)/2.0)*step;
+        return e;
+    }
+
+    /** Old night series: the dark frames first, the rest at the metered exposure. */
     public static double[] evs(int frames, int darkFrames) {
         double[] e = new double[frames];
         for(int i=0;i<darkFrames && i<frames-1;i++)
             e[i] = -2.0*(darkFrames-i);
         return e;
+    }
+
+    /**
+     * Stretches a dark preview so its brightest parts reach about 200: in the dark the faint
+     * contours then count as much as in daylight. At most 8 times.
+     */
+    public static int[] stretch(int[] luma) {
+        int[] hist = new int[256];
+        for(int v : luma)
+            hist[Math.max(0, Math.min(255, v))]++;
+        int want = (int)(luma.length*0.99), sum = 0, p99 = 255;
+        for(int i=0;i<256;i++) {
+            sum += hist[i];
+            if( sum >= want ) {
+                p99 = i;
+                break;
+            }
+        }
+        float gain = Math.max(1f, Math.min(8f, 200f/Math.max(1, p99)));
+        if( gain <= 1.05f )
+            return luma;
+        int[] r = new int[luma.length];
+        for(int i=0;i<r.length;i++)
+            r[i] = Math.min(255, Math.round(luma[i]*gain));
+        return r;
+    }
+
+    /**
+     * Strength of a corner: the smaller eigenvalue of the structure tensor over a 7 by 7 patch
+     * (Shi and Tomasi). Corners and crossing lines score high, straight edges and flat areas low.
+     */
+    static float corner(int[] l, int w, int h, int x, int y) {
+        double xx = 0, yy = 0, xy = 0;
+        for(int j=-3;j<=3;j++)
+            for(int i=-3;i<=3;i++) {
+                int at = (y+j)*w + x+i;
+                double gx = l[at+1]-l[at-1], gy = l[at+w]-l[at-w];
+                xx += gx*gx;
+                yy += gy*gy;
+                xy += gx*gy;
+            }
+        double tr = xx+yy, det = xx*yy-xy*xy;
+        double low = tr/2 - Math.sqrt(Math.max(0, tr*tr/4 - det));
+        return (float)Math.sqrt(Math.max(0, low)/49.0);
+    }
+
+    /**
+     * Prominent points that stay put: lamps and other light spots first, then corners of lines
+     * and edges. Points in keep stay and new ones keep a distance to them. x, y pairs.
+     */
+    public static int[] pickStable(int[] luma, int w, int h, int[] keep, int max) {
+        int[] l = stretch(luma);
+        float[] f = new float[w*h];
+        for(int i=0;i<f.length;i++)
+            f[i] = l[i];
+        float[] around = SuperHdr.box(f, w, h, Math.max(4, w/24));
+        int margin = HALF+12;
+        List<int[]> cand = new ArrayList<>();
+        for(int y=margin;y<h-margin;y+=2) {
+            for(int x=margin;x<w-margin;x+=2) {
+                int v = l[y*w+x];
+                float light = v-around[y*w+x];
+                float score = 0;
+                if( light >= MIN_CONTRAST ) {
+                    boolean top = true;
+                    for(int j=-2;j<=2 && top;j++)
+                        for(int i=-2;i<=2 && top;i++)
+                            top = l[(y+j)*w+x+i] <= v;
+                    if( top )
+                        score = 2f*light; // a light: visible at every exposure
+                }
+                if( score == 0 ) {
+                    float c = corner(l, w, h, x, y);
+                    if( c >= 6f )
+                        score = c;
+                }
+                if( score > 0 )
+                    cand.add(new int[]{x, y, Math.round(score*10)});
+            }
+        }
+        cand.sort((a, b) -> b[2]-a[2]);
+        int spacing = Math.max(10, w/7);
+        List<int[]> chosen = new ArrayList<>();
+        for(int i=0;i+1<keep.length;i+=2)
+            chosen.add(new int[]{keep[i], keep[i+1], 0});
+        for(int[] c : cand) {
+            if( chosen.size() >= max )
+                break;
+            boolean free = true;
+            for(int[] o : chosen)
+                free &= Math.abs(o[0]-c[0]) >= spacing || Math.abs(o[1]-c[1]) >= spacing;
+            if( free )
+                chosen.add(c);
+        }
+        int[] r = new int[chosen.size()*2];
+        for(int i=0;i<chosen.size();i++) {
+            r[i*2] = chosen.get(i)[0];
+            r[i*2+1] = chosen.get(i)[1];
+        }
+        return r;
+    }
+
+    /**
+     * Like track, but each patch is compared after taking off its mean and dividing by its
+     * contrast, so a point is still found when the exposure changes between steps of a series.
+     * cost receives the remaining difference per point, 0 perfect, about 1 for no match.
+     */
+    public static int[] trackNormalized(int[] ref, int[] cur, int w, int h, int[] points, int range, float[] cost) {
+        int[] r = new int[points.length];
+        int n = (2*HALF+1)*(2*HALF+1);
+        float[] a = new float[n], b = new float[n];
+        for(int p=0;p<points.length;p+=2) {
+            int px = points[p], py = points[p+1];
+            if( !patch(ref, w, h, px, py, a) ) {
+                cost[p/2] = 1f;
+                continue;
+            }
+            float best = Float.MAX_VALUE;
+            int bx = 0, by = 0;
+            for(int dy=-range;dy<=range;dy++)
+                for(int dx=-range;dx<=range;dx++) {
+                    if( !patch(cur, w, h, px+dx, py+dy, b) )
+                        continue;
+                    float c = 0;
+                    for(int i=0;i<n;i++)
+                        c += Math.abs(a[i]-b[i]);
+                    c /= n;
+                    if( c < best-1e-6f || (Math.abs(c-best) <= 1e-6f && Math.abs(dx)+Math.abs(dy) < Math.abs(bx)+Math.abs(by)) ) {
+                        best = c;
+                        bx = dx;
+                        by = dy;
+                    }
+                }
+            r[p] = bx;
+            r[p+1] = by;
+            cost[p/2] = best == Float.MAX_VALUE ? 1f : best;
+        }
+        return r;
+    }
+
+    /** Normalized patch around x, y; false outside the image or for a flat patch. */
+    private static boolean patch(int[] l, int w, int h, int x, int y, float[] out) {
+        if( x-HALF < 0 || y-HALF < 0 || x+HALF >= w || y+HALF >= h )
+            return false;
+        int k = 0;
+        double sum = 0, sum2 = 0;
+        for(int j=-HALF;j<=HALF;j++)
+            for(int i=-HALF;i<=HALF;i++) {
+                float v = l[(y+j)*w+x+i];
+                out[k++] = v;
+                sum += v;
+                sum2 += v*v;
+            }
+        double mean = sum/k, sd = Math.sqrt(Math.max(0, sum2/k - mean*mean));
+        if( sd < 2.0 )
+            return false;
+        for(int i=0;i<k;i++)
+            out[i] = (float)((out[i]-mean)/sd);
+        return true;
+    }
+
+    /**
+     * Points that can be seen in all given pictures of different exposure: not flat and not
+     * clipped there. Used in the first phase, after the darkest, middle and brightest exposure.
+     */
+    public static int[] survivors(List<int[]> lumas, int w, int h, int[] points) {
+        List<Integer> keep = new ArrayList<>();
+        float[] tmp = new float[(2*HALF+1)*(2*HALF+1)];
+        for(int p=0;p+1<points.length;p+=2) {
+            boolean ok = true;
+            for(int[] l : lumas) {
+                if( !patch(l, w, h, points[p], points[p+1], tmp) ) {
+                    ok = false;
+                    break;
+                }
+            }
+            if( ok ) {
+                keep.add(points[p]);
+                keep.add(points[p+1]);
+            }
+        }
+        int[] r = new int[keep.size()];
+        for(int i=0;i<r.length;i++)
+            r[i] = keep.get(i);
+        return r;
+    }
+
+    /** Traffic light for a movement in preview pixels: 0 green, 1 yellow, 2 red. */
+    public static int level(double moved) {
+        return moved < 0.75 ? 0 : moved < 2.0 ? 1 : 2;
     }
 }

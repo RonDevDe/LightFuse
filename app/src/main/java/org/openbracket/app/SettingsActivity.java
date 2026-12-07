@@ -61,8 +61,10 @@ public final class SettingsActivity extends Activity {
         }, true, this::build);
 
         Ui.section(this, body, getString(R.string.ob_section_night));
-        intRow("ob_night_frames", R.string.ob_night_frames, ObPrefs.nightFrames(this), new int[]{5, 9, 15, 21, 31}, "%d");
-        intRow("ob_night_dark", R.string.ob_night_dark, ObPrefs.nightDark(this), new int[]{0, 1, 2}, "%d");
+        intRow("ob_night_stages", R.string.ob_night_stages, ObPrefs.nightStages(this), new int[]{3, 5, 7}, "%d");
+        intRow("ob_night_per_stage", R.string.ob_night_per_stage, ObPrefs.nightPerStage(this), new int[]{1, 2, 3, 4, 5}, "%d");
+        flagRow("ob_night_raw", true, R.string.ob_night_raw, R.string.ob_night_raw_hint);
+        flagRow("ob_night_auto", true, R.string.ob_night_auto, R.string.ob_night_auto_hint);
         intRow("ob_night_hand", R.string.ob_night_hand, ObPrefs.nightHandMs(this), new int[]{125, 250, 500}, "%d ms");
         intRow("ob_night_still", R.string.ob_night_still, ObPrefs.nightStillMs(this), new int[]{500, 1000, 2000, 4000}, "%d ms");
         flagRow("ob_night_wait", true, R.string.ob_night_wait, R.string.ob_night_wait_hint);

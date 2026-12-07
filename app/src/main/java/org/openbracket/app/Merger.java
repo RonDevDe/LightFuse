@@ -13,6 +13,7 @@ import org.openbracket.core.DngRaw;
 import org.openbracket.core.FineAlign;
 import org.openbracket.core.FlareSpots;
 import org.openbracket.core.HdrMerge;
+import org.openbracket.core.NightDenoise;
 import org.openbracket.core.MergeRecipe;
 import org.openbracket.core.SuperHdr;
 import org.openbracket.core.ToneOps;
@@ -143,6 +144,8 @@ final class Merger {
     static final class Result {
         Bitmap bitmap;
         int unaligned, spots;
+        float[] evs; // steps of the frames, null for the Open Camera merge
+        Bitmap[] variants; // one per asked tone method, for the automatic choice
     }
 
     private static byte[] luma(Bitmap b) {
@@ -185,6 +188,11 @@ final class Merger {
     /** Frames go through one after the other, the reference first, so the memory stays the same for a longer series. */
     private static Result renderOwn(HdrMerge.Plan plan, Frames frames, int width, int height, FloatBuffer store, MergeRecipe r,
                                     List<int[]> small, int smallWidth, int smallHeight) throws IOException {
+        return renderOwn(plan, frames, width, height, store, r, small, smallWidth, smallHeight, null);
+    }
+
+    private static Result renderOwn(HdrMerge.Plan plan, Frames frames, int width, int height, FloatBuffer store, MergeRecipe r,
+                                    List<int[]> small, int smallWidth, int smallHeight, int[] tones) throws IOException {
         int threads = threads();
         ExecutorService pool = pool(threads);
         try {
@@ -215,7 +223,7 @@ final class Merger {
                 });
                 frames.done(b);
             }
-            return finish(pool, threads, acc, plan, width, height, r, small, smallWidth, smallHeight);
+            return finish(pool, threads, acc, plan, width, height, r, small, smallWidth, smallHeight, tones);
         }
         finally {
             pool.shutdown();
@@ -224,14 +232,39 @@ final class Merger {
 
     private static Result finish(ExecutorService pool, int threads, HdrMerge.Accumulator acc, HdrMerge.Plan plan, int width, int height,
                                  MergeRecipe r, List<int[]> small, int smallWidth, int smallHeight) throws IOException {
+        return finish(pool, threads, acc, plan, width, height, r, small, smallWidth, smallHeight, null);
+    }
+
+    private static Result finish(ExecutorService pool, int threads, HdrMerge.Accumulator acc, HdrMerge.Plan plan, int width, int height,
+                                 MergeRecipe r, List<int[]> small, int smallWidth, int smallHeight, int[] tones) throws IOException {
         rows(pool, threads, height, (from, to) -> {
             HdrMerge.Accumulator.Worker w = acc.worker();
             for(int y=from;y<to;y++)
                 w.finishRow(y);
         });
+        NightDenoise denoise = r.denoise ? new NightDenoise(acc, plan.maxExposure(), 1f) : null;
+        Result res = new Result();
+        if( tones != null ) {
+            res.variants = new Bitmap[tones.length];
+            for(int i=0;i<tones.length;i++) {
+                MergeRecipe one = r.copy();
+                one.tone = tones[i];
+                res.variants[i] = render(pool, threads, acc, width, height, one, denoise);
+            }
+        }
+        res.bitmap = tones != null && tones.length > 0 ? res.variants[0] : render(pool, threads, acc, width, height, r, denoise);
+        res.unaligned = plan.unaligned;
+        res.evs = org.openbracket.core.MergeInfo.evs(plan);
+        res.spots = plan.spots;
+        return res;
+    }
+
+    /** Tone curve, SuperHDR and noise reduction from the finished linear store into a picture. */
+    private static Bitmap render(ExecutorService pool, int threads, HdrMerge.Accumulator acc, int width, int height, MergeRecipe r,
+                                 NightDenoise denoise) throws IOException {
         int[] grid = SuperHdr.gridSize(width, height);
         float[] reduced = acc.small(grid[0], grid[1]);
-        ToneOps.Scene scene = new ToneOps.Scene(r.tone, reduced, grid[0], grid[1]);
+        ToneOps.Scene scene = new ToneOps.Scene(r.tone, reduced, grid[0], grid[1], r.toneAmount/100f);
         boolean styled = r.superTone != 0 && r.superAmount > 0;
         SuperHdr.Base base = styled ? displayBase(scene, reduced, grid[0], grid[1]) : null;
         Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -243,6 +276,8 @@ final class Merger {
             int[] row = new int[width];
             for(int y=from;y<to;y++) {
                 w.read(y, linear);
+                if( denoise != null )
+                    denoise.row(linear, y);
                 tone.row(linear, y, shown);
                 if( look != null )
                     look.row(shown, y);
@@ -251,11 +286,7 @@ final class Merger {
                 out.setPixels(row, 0, width, 0, y, width, 1);
             }
         });
-        Result res = new Result();
-        res.bitmap = out;
-        res.unaligned = plan.unaligned;
-        res.spots = plan.spots;
-        return res;
+        return out;
     }
 
     private static int byte8(float v) {
@@ -275,8 +306,8 @@ final class Merger {
         return SuperHdr.prepare(luma, w, h);
     }
 
-    private static HdrMerge.Plan plan(List<int[]> small, int w, int h, MergeRecipe r) {
-        HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights);
+    private static HdrMerge.Plan plan(List<int[]> small, int w, int h, MergeRecipe r, double[] known) {
+        HdrMerge.Plan p = HdrMerge.plan(small, w, h, r.reduceGhosts, r.calmLights, known);
         if( r.removeSpots && p.frames > 1 ) {
             List<FlareSpots.Spot> spots = FlareSpots.find(p, small);
             HdrMerge.excludeSpots(p, spots);
@@ -286,14 +317,20 @@ final class Merger {
     }
 
     /** Quick result for the review from the frames in memory, which stay untouched. */
-    static Result ownPreview(List<Bitmap> bitmaps, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r) throws IOException {
-        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r);
+    static Result ownPreview(List<Bitmap> bitmaps, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r, double[] known) throws IOException {
+        return ownPreview(bitmaps, small, smallWidth, smallHeight, r, known, null);
+    }
+
+    /** With tones, one picture per tone method from a single merge, in Result.variants. */
+    static Result ownPreview(List<Bitmap> bitmaps, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r, double[] known,
+                             int[] tones) throws IOException {
+        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r, known);
         int width = bitmaps.get(0).getWidth(), height = bitmaps.get(0).getHeight();
         FloatBuffer store = ByteBuffer.allocateDirect(width*height*HdrMerge.CHANNELS*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         return renderOwn(plan, new Frames() {
             @Override public Bitmap get(int i) { return bitmaps.get(i); }
             @Override public void done(Bitmap b) { }
-        }, width, height, store, r, small, smallWidth, smallHeight);
+        }, width, height, store, r, small, smallWidth, smallHeight, tones);
     }
 
     private interface StoreWork<T> {
@@ -317,7 +354,7 @@ final class Merger {
 
     /** Full size from JPEG frames. */
     static Result ownFull(Context c, List<Uri> uris, List<int[]> small, int smallWidth, int smallHeight, MergeRecipe r) throws IOException {
-        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r);
+        HdrMerge.Plan plan = plan(small, smallWidth, smallHeight, r, MediaRepo.exposures(c, uris));
         int[] size = MediaRepo.size(c, uris.get(0));
         long bytesPerPixel = HdrMerge.CHANNELS*4L;
         long room = (long)(c.getCacheDir().getUsableSpace()*0.8);
@@ -386,7 +423,7 @@ final class Merger {
             small.add(d.small(RAW_SMALL, size, null));
         }
         final int sw = size[0], sh = size[1], w = width, h = height, turn = rotation;
-        HdrMerge.Plan plan = plan(small, sw, sh, r);
+        HdrMerge.Plan plan = plan(small, sw, sh, r, MediaRepo.exposures(c, dngs));
         Result res = withStore(c, w, h, store -> {
             int threads = threads();
             ExecutorService pool = pool(threads);

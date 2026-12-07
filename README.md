@@ -5,11 +5,11 @@ Open-Source-HDR-Kamera für Android auf Basis von Open Camera. Lizenz: GPL-3.0-o
 ## APK bauen (Fedora KDE)
 
 ```bash
-unzip LightFuse-0.4.0-source.zip
-cd lightfuse-0.4.0
+unzip LightFuse-0.5.0-source.zip
+cd lightfuse-0.5.0
 ./scripts/android/build-apk.sh --check   # zeigt, was fehlt
 ./scripts/android/build-apk.sh --setup   # einmalig: JDK 21 und Android-SDK, etwa 3 GB
-./scripts/android/build-apk.sh           # baut ~/lightfuse-out/LightFuse-0.4.0.apk
+./scripts/android/build-apk.sh           # baut ~/lightfuse-out/LightFuse-0.5.0.apk
 ```
 
 Grundpakete, falls `--check` sie anmahnt: `sudo dnf install curl unzip python3`

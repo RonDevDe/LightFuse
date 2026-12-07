@@ -63,12 +63,28 @@ public final class PhotoActivity extends Activity {
     private volatile boolean destroyed;
 
     static void open(Activity a, PhotoItem p) {
-        a.startActivity(new Intent(a, PhotoActivity.class).putExtra(EXTRA_ID, p.id));
+        a.startActivity(new Intent(a, PhotoActivity.class).putExtra(EXTRA_ID, p.id).putExtra(EXTRA_SEQ, ids()));
+    }
+
+    private static final String EXTRA_SEQ = "seq";
+
+    /** The order for swiping travels with the intent, so it survives when Android ends the app in between. */
+    private static long[] ids() {
+        long[] r = new long[sequence.size()];
+        for(int i=0;i<r.length;i++)
+            r[i] = sequence.get(i);
+        return r;
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         long id = getIntent().getLongExtra(EXTRA_ID, -1);
+        long[] seq = getIntent().getLongArrayExtra(EXTRA_SEQ);
+        if( seq != null && seq.length > 0 ) {
+            sequence = new ArrayList<>();
+            for(long one : seq)
+                sequence.add(one);
+        }
         final PhotoItem found = find(id);
         if( found == null ) {
             finish();
@@ -99,12 +115,6 @@ public final class PhotoActivity extends Activity {
             @Override public boolean onDown(android.view.MotionEvent e) { return true; }
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
                 setFull(full.getVisibility() != View.VISIBLE);
-                return true;
-            }
-            @Override public boolean onFling(android.view.MotionEvent a, android.view.MotionEvent b, float vx, float vy) {
-                if( a == null || Math.abs(vx) < Math.abs(vy)*1.5f || Math.abs(b.getX()-a.getX()) < Ui.dp(PhotoActivity.this, 60) )
-                    return false;
-                neighbour(vx < 0 ? 1 : -1);
                 return true;
             }
         });
@@ -181,6 +191,32 @@ public final class PhotoActivity extends Activity {
         loadImage();
     }
 
+    /**
+     * Swipes are seen before any view gets the touch. Before, the scroll view took over as soon as
+     * the finger moved a little up or down, so most swipes never arrived.
+     */
+    private android.view.GestureDetector pager;
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if( pager == null ) {
+            pager = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onFling(android.view.MotionEvent a, android.view.MotionEvent b, float vx, float vy) {
+                    if( a == null || Math.abs(vx) < Math.abs(vy)*1.2f || Math.abs(b.getX()-a.getX()) < Ui.dp(PhotoActivity.this, 50) )
+                        return false;
+                    return neighbour(vx < 0 ? 1 : -1);
+                }
+            });
+        }
+        if( pager.onTouchEvent(e) ) {
+            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(e);
+            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
     private void setFull(boolean on) {
         full.setVisibility(on ? View.VISIBLE : View.GONE);
         if( on )
@@ -188,13 +224,16 @@ public final class PhotoActivity extends Activity {
     }
 
     /** Next or previous photo of the gallery. */
-    private void neighbour(int step) {
+    private boolean neighbour(int step) {
         int i = sequence.indexOf(item.id);
-        if( i < 0 || i+step < 0 || i+step >= sequence.size() )
-            return;
-        startActivity(new Intent(this, PhotoActivity.class).putExtra(EXTRA_ID, (long)sequence.get(i+step)).putExtra(EXTRA_FULL, full.getVisibility() == View.VISIBLE));
-        overridePendingTransition(step > 0 ? android.R.anim.fade_in : android.R.anim.fade_in, android.R.anim.fade_out);
+        if( i < 0 || i+step < 0 || i+step >= sequence.size() ) {
+            Toast.makeText(this, i < 0 ? R.string.ob_swipe_none : step > 0 ? R.string.ob_swipe_last : R.string.ob_swipe_first, Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        startActivity(new Intent(this, PhotoActivity.class).putExtra(EXTRA_ID, (long)sequence.get(i+step)).putExtra(EXTRA_FULL, full.getVisibility() == View.VISIBLE).putExtra(EXTRA_SEQ, ids()));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
+        return true;
     }
 
     private void askRename() {

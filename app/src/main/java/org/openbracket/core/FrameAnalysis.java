@@ -38,6 +38,27 @@ public final class FrameAnalysis {
         return 255;
     }
 
+    /**
+     * Threshold of the bitmaps for alignment: the median, or in dark frames a high percentile, so
+     * the lit parts such as lamps, windows and bright trunks make the pattern instead of noise.
+     * Both frames use the same rule, so different exposures still match.
+     */
+    static int threshold(int[] luma, boolean dark) {
+        int med = median(luma);
+        if( !dark )
+            return med;
+        int[] hist = new int[256];
+        for(int v : luma)
+            hist[Math.max(0, Math.min(255, v))]++;
+        int want = (int)(luma.length*0.93), sum = 0;
+        for(int i=0;i<256;i++) {
+            sum += hist[i];
+            if( sum > want )
+                return Math.max(med, i);
+        }
+        return med;
+    }
+
     private static int[] half(int[] a, int w, int h) {
         int nw = w/2, nh = h/2;
         int[] r = new int[nw*nh];
@@ -85,7 +106,8 @@ public final class FrameAnalysis {
         for(int l=levels-1;l>=0;l--) {
             dx *= 2;
             dy *= 2;
-            int medA = median(ra[l]), medB = median(ob[l]);
+            boolean dark = Math.min(median(ra[l]), median(ob[l])) < 24;
+            int medA = threshold(ra[l], dark), medB = threshold(ob[l], dark);
             double best = Double.MAX_VALUE;
             int bx = dx, by = dy;
             for(int j=-MAX_LEVEL_SHIFT;j<=MAX_LEVEL_SHIFT;j++) {
@@ -104,12 +126,35 @@ public final class FrameAnalysis {
         return new int[]{dx, dy};
     }
 
-    private static double normalizedSharpness(int[] luma, int w, int h, double brightness) {
-        double gain = 128.0/Math.max(brightness, 8.0);
-        int[] n = new int[luma.length];
-        for(int i=0;i<n.length;i++)
-            n[i] = (int)Math.min(255, luma[i]*gain);
-        return Sharpness.laplacianVariance(n, w, h);
+    /**
+     * Sharpness from the strongest edges at half size: the mean of the top 1 % of gradients.
+     * Shaking spreads the edges of lamps and contours, so they get weaker. Noise is halved by the
+     * reduction and hardly reaches the strongest edges, so dark frames are no longer judged by
+     * their noise. Only frames of one exposure are compared with each other.
+     */
+    static double edgeSharpness(int[] luma, int w, int h) {
+        if( w < 8 || h < 8 )
+            return 0.0;
+        int[] a = half(luma, w, h);
+        int hw = w/2, hh = h/2;
+        int[] hist = new int[1021];
+        int n = 0;
+        for(int y=1;y<hh-1;y++) {
+            for(int x=1;x<hw-1;x++) {
+                int i = y*hw+x;
+                int g = Math.abs(a[i+1]-a[i-1]) + Math.abs(a[i+hw]-a[i-hw]);
+                hist[Math.min(1020, g)]++;
+                n++;
+            }
+        }
+        int want = Math.max(1, n/100), got = 0;
+        double sum = 0;
+        for(int g=1020;g>=0 && got<want;g--) {
+            int take = Math.min(hist[g], want-got);
+            sum += (double)take*g;
+            got += take;
+        }
+        return sum/Math.max(1, got);
     }
 
     /**
@@ -280,7 +325,7 @@ public final class FrameAnalysis {
             f.brightness = median(lumas.get(i));
             frames.add(f);
             order[i] = i;
-            raw[i] = normalizedSharpness(lumas.get(i), w, h, f.brightness);
+            raw[i] = edgeSharpness(lumas.get(i), w, h);
         }
         final List<Frame> fs = frames;
         Arrays.sort(order, (a, b) -> Double.compare(fs.get(a).brightness, fs.get(b).brightness));

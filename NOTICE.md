@@ -8,7 +8,7 @@ unter der **GNU General Public License Version 3 oder neuer** (`gpl-3.0.txt`).
 - Grundlage: Open Camera 1.55, Quellstand vom GitHub-Spiegel `github.com/druvx13/opencamera`, Commit `1815ee7` (28.11.2025).
   Das offizielle Projekt liegt unter `sourceforge.net/p/opencamera/code`. Der Spiegel ist inoffiziell und wurde
   noch nicht gegen das offizielle Archiv abgeglichen.
-- Änderungsdatum: 6. November 2026 (Version 0.4.0)
+- Änderungsdatum: 7. November 2026 (Version 0.5.0)
 
 ## Fremde Verfahren
 

@@ -1,6 +1,6 @@
 # Entscheidungsprotokoll LightFuse HDR Camera
 
-Stand: 6. November 2026, Version 0.2.2
+Stand: 7. November 2026, Version 0.5.0
 
 ## Von dir entschieden
 
@@ -17,6 +17,9 @@ Stand: 6. November 2026, Version 0.2.2
 | Messzonen | Drei echte Messzonen in 0.2.0 |
 | Name | LightFuse HDR Camera |
 | Icon | Kamera mit Bergen und drei farbigen Lichtstrahlen, die im Objektiv verschmelzen |
+| Nachtmodus RAW (0.5.0) | RAW standardmäßig an, abschaltbar |
+| Nachtserie (0.5.0) | 5 Belichtungsstufen × 3 Bilder als Standard, einstellbar |
+| Automatische Wahl (0.5.0) | Die Automatik wählt die Variante, die bei Verwacklung am nächsten am Normalbild liegt, aber deutlich heller ist und mehr Details in Schatten und dunklen Bereichen zeigt |
 
 ## Von mir entschieden, bitte prüfen
 
@@ -77,6 +80,24 @@ Stand: 6. November 2026, Version 0.2.2
 | 53 | Karte: Antippen zeigt die Fotos in einer Leiste statt hineinzuzoomen, Doppeltippen zoomt | Dein Wunsch, Kreise 12 statt 7 dp, Trefferfläche 40 dp |
 | 54 | Galerie startet im eigenen Ordner, Wahl DCIM, Pictures, Alle bleibt gespeichert | Dein Wunsch |
 | 55 | Dateiname mit Platzhaltern {Datum}, {Zeit}, {Modus}, {Kamera}; endet er auf _ und 1 bis 2 Ziffern, kommt ein x dazu | Sonst wären Serien nicht mehr erkennbar |
+| 56 | Standardstärke 70 % gilt für Filter, SuperHDR und die lokalen Tonverfahren Detail, Schatten, Klar; gespeicherte Einstellungen mit 100 % werden einmalig auf 70 % gesetzt | Deine Vorgabe „höchstens 70 %“; Natürlich, Filmisch, Hell und Nacht sind Grundkurven ohne Stärke |
+| 57 | Fokusanzeige über dem Sucher statt neuer Fokuslogik; die Fokuslogik von Open Camera (Antippen, Doppeltippen zurück) bleibt | Der Fokus funktionierte vermutlich schon, war aber unsichtbar |
+| 58 | Merge-Angaben stehen in ImageDescription und UserComment, Belichtungszeit und ISO bleiben die des Referenzbilds; bei „Keine Metadaten“ wird nichts geschrieben | Programme lesen diese Felder, Datenschutzschalter hat Vorrang |
+| 59 | Galerie-Kopfleiste: Ordnername als Titel, Ordnersymbol, Sortieren, Karte, ⋮; die Leiste scrollt notfalls seitlich | Dein Vorschlag |
+| 60 | Verschieben nur nach DCIM und Pictures (Android erlaubt für Fotos nur diese Wurzeln), Umbenennen mehrerer Bilder mit _01, _02 … in angezeigter Reihenfolge | Android-Regeln, gleiche Logik wie die Serien |
+| 61 | Wischen wird vor allen Ansichten ausgewertet | Die Scrollansicht hatte die Wischbewegung übernommen |
+| 62 | Merger: Bilder der hellsten Stufe behalten bis Schwarz volles Gewicht, die der dunkelsten Stufe in ausgefressenen Lichtern; bei Equal-Stacks wird damit gemittelt | Ursache der Flecken in sehr dunklen Szenen |
+| 63 | Belichtungsverhältnis aus EXIF (Zeit × ISO) übernimmt, wenn zu wenige vergleichbare Tonwerte da sind; die Farbbalance bleibt gemessen | In sehr dunklen Szenen versagt die Messung |
+| 64 | Rauschminderung im Dunkeln: Farbe aus einer Kopie in Viertelgröße, Helligkeit nur in den dunkelsten Stellen und nicht an Kanten geglättet; Standard an für HDR und Nacht | Farbrauschen war die Hauptursache der Magenta-/Gelbflecken |
+| 65 | In sehr dunklen Szenen öffnen sich die Grenzen von Filmisch, Hell und Nacht; Lampen dürfen dort ausfressen | Sonst blieben diese Verfahren fast schwarz |
+| 66 | Schärfe = Mittel der stärksten 1 % Kanten in halber Größe, nur innerhalb einer Belichtungsstufe verglichen; Ausrichtung in dunklen Bildern an den hellsten 7 % | Bisher maß die Schärfe Rauschen und die Ausrichtung fand nichts |
+| 67 | Automatik in zwei Schritten: erst die Bildauswahl (am nächsten am Normalbild, bei Gleichstand mehr Bilder), dann das Tonverfahren (mindestens 1 EV heller, Ziel mittlere Helligkeit 60–95 von 255, meiste echte Schattendetails, wenig Körnung) | Umsetzung deiner Vorgabe; Tonverfahren ändern Geister und Verwacklung nicht, deshalb getrennt |
+| 68 | Normalbild = schärfstes Bild der mittleren Stufe | Es entspricht der normalen Belichtung |
+| 69 | Nachtstufen −2, −1, 0, +1, +2 EV bei 5 Stufen (bei 3 Stufen −2, 0, +2), dunkle zuerst; hellere Stufen erst längere Zeit bis zur Grenze, dann höhere ISO | Mehr Tonwerte im JPEG ohne längere Verwacklung |
+| 70 | Phase 1 = 3 × 1,2 s Sucher dunkel, hell, normal; Phase 2 nimmt jedes Bild, sobald Punkte grün und 0,3 s ruhig sind, höchstens 4 s Wartezeit pro Bild | Dein Ablauf; die Wartegrenze verhindert ein Hängenbleiben |
+| 71 | Ampel: grün unter 0,75, gelb unter 2, rot ab 2 Pixel im 192 Pixel breiten Sucherbild; rote Bilder wählt die Prüfung ab | Etwa 0,4 % und 1 % der Bildbreite |
+| 72 | RAW bei Nachtserien bis 21 Bilder | Die DNG bleiben bis zum Serienende im Speicher |
+| 73 | Neues `build-and-deliver.sh` im Paket, Version immer aus `app/build.gradle` | Fehler aus deinem Buildprotokoll 0.4.0 |
 
 ## Paket 2
 

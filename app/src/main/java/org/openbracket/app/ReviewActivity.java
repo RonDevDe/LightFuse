@@ -26,6 +26,7 @@ import android.widget.Toast;
 
 import net.sourceforge.opencamera.HDRProcessorException;
 import net.sourceforge.opencamera.R;
+import org.openbracket.core.AutoPick;
 import org.openbracket.core.FrameAnalysis;
 import org.openbracket.core.MergeRecipe;
 import org.openbracket.core.SuperHdr;
@@ -55,6 +56,8 @@ public final class ReviewActivity extends Activity {
     private List<FrameAnalysis.Frame> analysis;
     private ArrayList<Uri> uris;
     private boolean[] chosen;
+    private double[] known; // exposure time times ISO per frame, or null
+    private String autoNote;
     private String base;
     private boolean session;
     private int lumaW, lumaH;
@@ -90,6 +93,7 @@ public final class ReviewActivity extends Activity {
         LinearLayout bar = Ui.topBar(this, getString(R.string.ob_review));
         options = org.openbracket.core.FileNamer.isNight(getIntent().getStringExtra(EXTRA_BASE)) ? ObPrefs.nightOptions(this) : ObPrefs.options(this);
         bar.addView(Ui.chip(this, getString(R.string.ob_best), false, v -> chooseBest()));
+        bar.addView(Ui.chip(this, getString(R.string.ob_auto), false, v -> autoChoose()), Ui.margins(this, Ui.WRAP, Ui.WRAP, 0, 6, 0, 0, 0));
         android.widget.Button gear = Ui.chip(this, "\u2699", false, v -> showOptions());
         gear.setContentDescription(getString(R.string.ob_merge_options));
         bar.addView(gear, Ui.margins(this, Ui.WRAP, Ui.WRAP, 0, 6, 0, 0, 0));
@@ -145,6 +149,7 @@ public final class ReviewActivity extends Activity {
                     luma.add(luma(pixels));
                 }
                 final List<FrameAnalysis.Frame> result = FrameAnalysis.analyze(luma, w, h);
+                final double[] exposures = MediaRepo.exposures(app, uris);
                 final int fw = w, fh = h;
                 main.post(() -> {
                     if( destroyed )
@@ -155,10 +160,14 @@ public final class ReviewActivity extends Activity {
                     lumaW = fw;
                     lumaH = fh;
                     analysis = result;
+                    known = exposures;
                     chosen = recommended();
                     next.setEnabled(true);
                     renderStrip();
-                    refresh();
+                    if( night() && ObPrefs.nightAuto(this) )
+                        autoChoose();
+                    else
+                        refresh();
                 });
             }
             catch(IOException | RuntimeException | OutOfMemoryError e) {
@@ -191,13 +200,28 @@ public final class ReviewActivity extends Activity {
     }
 
     private boolean[] recommended() {
-        return options.ownMerger ? FrameAnalysis.recommendAll(analysis) : FrameAnalysis.recommend(analysis);
+        boolean[] on = options.ownMerger ? FrameAnalysis.recommendAll(analysis) : FrameAnalysis.recommend(analysis);
+        float[] motion = NightLog.get(base);
+        if( motion != null && motion.length == on.length ) {
+            // frames released while the points were red are left out, as long as others remain
+            for(int i=0;i<on.length;i++)
+                if( on[i] && org.openbracket.core.NightTracker.level(motion[i]) == 2 && countOn(on) > 1 )
+                    on[i] = false;
+        }
+        return on;
+    }
+
+    private static int countOn(boolean[] on) {
+        int n = 0;
+        for(boolean b : on)
+            n += b ? 1 : 0;
+        return n;
     }
 
     private String baseVerdict() {
         int level = FrameAnalysis.movementLevel(analysis, chosen);
         int[] labels = {R.string.ob_movement_low, R.string.ob_movement_some, R.string.ob_movement_high};
-        return getString(R.string.ob_chosen, chosenCount(), frames.size()) + " · " + getString(labels[level]);
+        return getString(R.string.ob_chosen, chosenCount(), frames.size()) + " · " + getString(labels[level]) + (autoNote != null ? "\n" + autoNote : "");
     }
 
     private String notes(Merger.Result r) {
@@ -277,9 +301,138 @@ public final class ReviewActivity extends Activity {
         }
     }
 
+    private double[] knownOf(List<Integer> picks) {
+        if( known == null )
+            return null;
+        double[] r = new double[picks.size()];
+        for(int k=0;k<r.length;k++)
+            r[k] = known[picks.get(k)];
+        return r;
+    }
+
+    private List<Integer> picksOf(boolean[] on) {
+        List<Integer> r = new ArrayList<>();
+        for(int i=0;i<on.length;i++)
+            if( on[i] )
+                r.add(i);
+        return r;
+    }
+
+    /**
+     * The automatic choice, held against the normal frame: first which frames (least shake and
+     * ghosts, then the most frames), then which tone method (clearly brighter, most detail in the
+     * dark, least grain). Needs the own merger; it is switched on for this.
+     */
+    private void autoChoose() {
+        if( analysis == null )
+            return;
+        if( !options.ownMerger ) {
+            options.ownMerger = true;
+            changed();
+        }
+        final MergeRecipe base = options.copy();
+        final int normal = normalFrame();
+        final List<boolean[]> sets = new ArrayList<>();
+        sets.add(FrameAnalysis.recommendAll(analysis));
+        boolean[] every = new boolean[frames.size()];
+        java.util.Arrays.fill(every, true);
+        boolean[] one = FrameAnalysis.recommend(analysis);
+        for(boolean[] c : new boolean[][]{every, one}) {
+            boolean dup = false;
+            for(boolean[] o : sets)
+                dup |= java.util.Arrays.equals(o, c);
+            if( !dup )
+                sets.add(c);
+        }
+        final int run = ++generation;
+        busy.setVisibility(View.VISIBLE);
+        verdict.setText(R.string.ob_auto_running);
+        worker.execute(() -> {
+            try {
+                int[] ref = smalls.get(normal);
+                AutoPick.Score[] frameScores = new AutoPick.Score[sets.size()];
+                int[] counts = new int[sets.size()];
+                MergeRecipe natural = base.copy();
+                natural.tone = ToneOps.NATURAL;
+                natural.superTone = 0;
+                for(int k=0;k<sets.size();k++) {
+                    if( run != generation )
+                        return;
+                    List<Integer> picks = picksOf(sets.get(k));
+                    counts[k] = picks.size();
+                    Merger.Result r = mergeOf(picks, natural, null);
+                    frameScores[k] = AutoPick.score(ref, pixels(r.bitmap, lumaW, lumaH), lumaW, lumaH);
+                    r.bitmap.recycle();
+                }
+                int bestSet = AutoPick.chooseFrames(frameScores, counts);
+                List<Integer> picks = picksOf(sets.get(bestSet));
+                int[] tones = {ToneOps.NATURAL, ToneOps.FILMIC, ToneOps.BRIGHT, ToneOps.DETAIL, ToneOps.SHADOWS, ToneOps.CLEAR, ToneOps.NIGHT};
+                Merger.Result r = mergeOf(picks, base, tones);
+                AutoPick.Score[] toneScores = new AutoPick.Score[tones.length];
+                for(int k=0;k<tones.length;k++)
+                    toneScores[k] = AutoPick.score(ref, pixels(r.variants[k], lumaW, lumaH), lumaW, lumaH);
+                int bestTone = AutoPick.chooseTone(toneScores);
+                final Bitmap shown = r.variants[bestTone];
+                for(int k=0;k<tones.length;k++)
+                    if( k != bestTone )
+                        r.variants[k].recycle();
+                final boolean[] set = sets.get(bestSet);
+                final int tone = tones[bestTone];
+                final AutoPick.Score sc = toneScores[bestTone];
+                final double similarity = frameScores[bestSet].similarity;
+                main.post(() -> {
+                    if( destroyed || run != generation )
+                        return;
+                    chosen = set;
+                    options.tone = tone;
+                    changed();
+                    autoNote = getString(R.string.ob_auto_result, getString(MergeOptionsUi.TONE_NAMES[tone]), picks.size(),
+                            String.format(Locale.GERMANY, "%+.1f", sc.gainEv), Math.round(similarity*100));
+                    busy.setVisibility(View.GONE);
+                    image.setImageBitmap(shown);
+                    renderStrip();
+                    renderChips();
+                    verdict.setText(baseVerdict());
+                });
+            }
+            catch(IOException | RuntimeException | OutOfMemoryError e) {
+                main.post(() -> {
+                    if( destroyed )
+                        return;
+                    busy.setVisibility(View.GONE);
+                    Toast.makeText(this, R.string.ob_auto_failed, Toast.LENGTH_LONG).show();
+                    refresh();
+                });
+            }
+        });
+    }
+
+    private Merger.Result mergeOf(List<Integer> picks, MergeRecipe t, int[] tones) throws IOException {
+        List<Bitmap> chosenFrames = new ArrayList<>();
+        List<int[]> small = new ArrayList<>();
+        for(int i : picks) {
+            chosenFrames.add(frames.get(i));
+            small.add(smalls.get(i));
+        }
+        return Merger.ownPreview(chosenFrames, small, lumaW, lumaH, t, knownOf(picks), tones);
+    }
+
+    /** The normal frame: the sharpest of the middle exposure group. */
+    private int normalFrame() {
+        int groups = 0;
+        for(FrameAnalysis.Frame f : analysis)
+            groups = Math.max(groups, f.group+1);
+        int middle = groups/2, best = -1;
+        for(FrameAnalysis.Frame f : analysis)
+            if( f.group == middle && (best < 0 || f.sharpness > analysis.get(best).sharpness) )
+                best = f.index;
+        return best < 0 ? 0 : best;
+    }
+
     private void chooseBest() {
         if( analysis == null )
             return;
+        autoNote = null;
         chosen = recommended();
         renderStrip();
         refresh();
@@ -293,6 +446,8 @@ public final class ReviewActivity extends Activity {
     }
 
     private String exposureName(int group, int groups) {
+        if( groups > 3 )
+            return getString(R.string.ob_exposure_step, group+1, groups);
         if( groups < 2 )
             return getString(R.string.ob_exposure_normal);
         if( group == 0 )
@@ -317,9 +472,16 @@ public final class ReviewActivity extends Activity {
             t.setScaleType(ImageView.ScaleType.CENTER_CROP);
             t.setImageBitmap(frames.get(i));
             t.setImageAlpha(chosen[i] ? 255 : 110);
+            if( f.brightness < 40 ) {
+                // dark frames are shown brighter, so their content can be judged
+                float gain = (float)Math.min(12.0, 70.0/Math.max(2.0, f.brightness));
+                t.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{gain,0,0,0,0, 0,gain,0,0,0, 0,0,gain,0,0, 0,0,0,1,0})));
+            }
             cell.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 72)));
+            float[] motion = NightLog.get(base);
             String text = exposureName(f.group, groups) + "\n" +
-                    String.format(Locale.GERMANY, getString(R.string.ob_frame_values), f.sharpness, f.shiftPercent);
+                    String.format(Locale.GERMANY, getString(R.string.ob_frame_values), f.sharpness, f.shiftPercent) +
+                    (motion != null && motion.length == analysis.size() ? "\n" + String.format(Locale.GERMANY, getString(R.string.ob_frame_motion), motion[i]) : "");
             TextView label = Ui.text(this, text, 11, chosen[i] ? 0xFF17120A : Ui.TEXT);
             label.setPadding(pad, pad, pad, pad);
             cell.addView(label, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.WRAP));
@@ -347,6 +509,7 @@ public final class ReviewActivity extends Activity {
             return;
         }
         chosen[i] = !chosen[i];
+        autoNote = null;
         renderStrip();
         refresh();
     }
@@ -394,7 +557,7 @@ public final class ReviewActivity extends Activity {
                 chosenFrames.add(frames.get(i));
                 small.add(smalls.get(i));
             }
-            Merger.Result res = Merger.ownPreview(chosenFrames, small, lumaW, lumaH, t);
+            Merger.Result res = Merger.ownPreview(chosenFrames, small, lumaW, lumaH, t, knownOf(picks));
             note = res.unaligned > 0 || res.spots > 0 ? notes(res) : null;
             return res.bitmap;
         }
@@ -458,6 +621,14 @@ public final class ReviewActivity extends Activity {
         return Bitmap.createBitmap(rgb, lumaW, lumaH, Bitmap.Config.ARGB_8888);
     }
 
+    /** Text for the picture's description: version, frames, steps, tone and SuperHDR. */
+    private String describe(Context c, int frames, float[] evs, MergeRecipe t, boolean raw) {
+        String sup = t.superTone == 0 ? c.getString(R.string.ob_off) : MergeOptionsUi.superName(this, t) + " " + t.superAmount + " %";
+        String mode = night() ? c.getString(R.string.ob_exif_night) : "HDR";
+        return c.getString(R.string.ob_exif_desc, Ui.appName(c), mode, frames, org.openbracket.core.MergeInfo.steps(evs),
+                c.getString(MergeOptionsUi.TONE_NAMES[t.tone]), t.toneAmount, sup) + (raw ? c.getString(R.string.ob_exif_raw) : "");
+    }
+
     private void mergeFull() {
         final List<Uri> picks = new ArrayList<>();
         final List<int[]> small = new ArrayList<>();
@@ -474,6 +645,8 @@ public final class ReviewActivity extends Activity {
         next.setEnabled(false);
         busy.setVisibility(View.VISIBLE);
         generation++;
+        final String[] info = new String[1];
+        final int frameCount = picks.size();
         worker.execute(() -> {
             File out = null;
             try {
@@ -484,6 +657,7 @@ public final class ReviewActivity extends Activity {
                         main.post(() -> Toast.makeText(this, R.string.ob_raw_missing, Toast.LENGTH_LONG).show());
                     Merger.Result res = dngs != null ? Merger.rawFull(app, dngs, t) : Merger.ownFull(app, picks, small, smallW, smallH, t);
                     merged = res.bitmap;
+                    info[0] = describe(app, frameCount, res.evs, t, dngs != null);
                     if( res.unaligned > 0 || res.spots > 0 ) {
                         final String n = notes(res);
                         main.post(() -> Toast.makeText(this, n, Toast.LENGTH_LONG).show());
@@ -507,7 +681,7 @@ public final class ReviewActivity extends Activity {
                 if( file == null )
                     Toast.makeText(this, R.string.ob_merge_failed, Toast.LENGTH_LONG).show();
                 else
-                    EditActivity.openMerged(this, Uri.fromFile(file), meta, base, session);
+                    EditActivity.openMerged(this, Uri.fromFile(file), meta, base, session, info[0]);
             });
         });
     }

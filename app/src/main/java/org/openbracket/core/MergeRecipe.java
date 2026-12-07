@@ -6,11 +6,16 @@ import java.util.Locale;
 /** Everything that decides how a series becomes a picture. Stored as text. */
 public final class MergeRecipe {
     public boolean ownMerger, reduceGhosts, raw, calmLights, removeSpots;
+    /** Noise reduction in dark areas, see NightDenoise. On unless switched off. */
+    public boolean denoise = true;
     public int tone; // ToneOps
     public int superTone; // 0, SuperHdr.OPEN or SuperHdr.DEEP
-    public int superAmount = 100; // percent
+    /** Start strength of every filter, so results stay natural and can be pushed later. */
+    public static final int DEFAULT_AMOUNT = 70;
+    public int superAmount = DEFAULT_AMOUNT; // percent
     public String look = ""; // id in LookCatalog, empty for none
-    public int lookAmount = 100; // percent
+    public int lookAmount = DEFAULT_AMOUNT; // percent
+    public int toneAmount = DEFAULT_AMOUNT; // percent, for the local tone methods
     public int[] sliders = {100, 100, 100, 100}; // warmth, contrast, saturation, brightness
 
     public MergeRecipe copy() {
@@ -18,8 +23,8 @@ public final class MergeRecipe {
     }
 
     @Override public String toString() {
-        return String.format(Locale.ROOT, "own=%d;ghost=%d;raw=%d;lights=%d;spots=%d;tone=%d;super=%d;amount=%d;look=%s;lookamount=%d;sliders=%d,%d,%d,%d",
-                ownMerger ? 1 : 0, reduceGhosts ? 1 : 0, raw ? 1 : 0, calmLights ? 1 : 0, removeSpots ? 1 : 0, tone, superTone, superAmount, look, lookAmount, sliders[0], sliders[1], sliders[2], sliders[3]);
+        return String.format(Locale.ROOT, "own=%d;ghost=%d;raw=%d;lights=%d;spots=%d;denoise=%d;tone=%d;super=%d;amount=%d;look=%s;lookamount=%d;toneamount=%d;sliders=%d,%d,%d,%d",
+                ownMerger ? 1 : 0, reduceGhosts ? 1 : 0, raw ? 1 : 0, calmLights ? 1 : 0, removeSpots ? 1 : 0, denoise ? 1 : 0, tone, superTone, superAmount, look, lookAmount, toneAmount, sliders[0], sliders[1], sliders[2], sliders[3]);
     }
 
     private static int number(String v, int fallback, int min, int max) {
@@ -47,11 +52,13 @@ public final class MergeRecipe {
                 case "raw": r.raw = number(v, 0, 0, 1) == 1; break;
                 case "lights": r.calmLights = number(v, 0, 0, 1) == 1; break;
                 case "spots": r.removeSpots = number(v, 0, 0, 1) == 1; break;
+                case "denoise": r.denoise = number(v, 1, 0, 1) == 1; break;
                 case "tone": r.tone = number(v, 0, 0, ToneOps.COUNT-1); break;
                 case "super": r.superTone = number(v, 0, 0, SuperHdr.DEEP); break;
-                case "amount": r.superAmount = number(v, 100, 0, 100); break;
+                case "amount": r.superAmount = number(v, DEFAULT_AMOUNT, 0, 100); break;
                 case "look": r.look = v; break;
-                case "lookamount": r.lookAmount = number(v, 100, 0, 100); break;
+                case "lookamount": r.lookAmount = number(v, DEFAULT_AMOUNT, 0, 100); break;
+                case "toneamount": r.toneAmount = number(v, DEFAULT_AMOUNT, 0, 100); break;
                 case "sliders": {
                     String[] s = v.split(",");
                     for(int i=0;i<s.length && i<4;i++)
@@ -83,6 +90,7 @@ public final class MergeRecipe {
     public static MergeRecipe night() {
         MergeRecipe r = preset(ToneOps.NIGHT, 0);
         r.calmLights = true;
+        r.raw = true; // uses the DNG files when the series has them, otherwise the JPEGs
         return r;
     }
 }

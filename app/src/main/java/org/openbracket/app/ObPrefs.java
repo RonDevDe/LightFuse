@@ -35,7 +35,19 @@ public final class ObPrefs {
     static int series(Context c) { return sp(c).getInt("ob_series", 3); }
     static void setSeries(Context c, int n) { sp(c).edit().putInt("ob_series", n).apply(); }
 
-    static MergeRecipe options(Context c) { return MergeRecipe.parse(sp(c).getString("ob_merge", null)); }
+    static MergeRecipe options(Context c) { return stored(sp(c).getString("ob_merge", null)); }
+
+    /** Settings saved before 0.5.0 had 100 % as start strength; those become 70 %. */
+    private static MergeRecipe stored(String s) {
+        MergeRecipe r = MergeRecipe.parse(s);
+        if( s != null && !s.contains("toneamount=") ) {
+            if( r.superAmount == 100 )
+                r.superAmount = MergeRecipe.DEFAULT_AMOUNT;
+            if( r.lookAmount == 100 )
+                r.lookAmount = MergeRecipe.DEFAULT_AMOUNT;
+        }
+        return r;
+    }
     static void setOptions(Context c, MergeRecipe r) { sp(c).edit().putString("ob_merge", r.toString()).apply(); }
 
     /** Own recipes as name and recipe, in the order they were saved. */
@@ -70,17 +82,29 @@ public final class ObPrefs {
     }
 
     // night mode
-    static int nightFrames(Context c) { return sp(c).getInt("ob_night_frames", 9); }
-    static int nightDark(Context c) { return sp(c).getInt("ob_night_dark", 2); }
+    /** Exposure steps and frames per step of a night series, 5 by 3 unless changed. */
+    static int nightStages(Context c) { return sp(c).getInt("ob_night_stages", 5); }
+    static int nightPerStage(Context c) { return sp(c).getInt("ob_night_per_stage", 3); }
+    static int nightFrames(Context c) { return nightStages(c)*nightPerStage(c); }
+    /** RAW for night series: on unless switched off; up to NIGHT_RAW_MAX frames. */
+    static boolean nightRaw(Context c) { return flag(c, "ob_night_raw", true); }
+    static final int NIGHT_RAW_MAX = 21;
     /** Longest single exposure in milliseconds, handheld and when the phone lies still. */
     static int nightHandMs(Context c) { return sp(c).getInt("ob_night_hand", 250); }
     static int nightStillMs(Context c) { return sp(c).getInt("ob_night_still", 1000); }
     static boolean nightWait(Context c) { return flag(c, "ob_night_wait", true); }
     static boolean nightKeep(Context c) { return flag(c, "ob_night_keep", false); }
+    /** The automatic choice runs by itself when a night series is opened. */
+    static boolean nightAuto(Context c) { return flag(c, "ob_night_auto", true); }
     static void setInt(Context c, String key, int v) { sp(c).edit().putInt(key, v).apply(); }
     static MergeRecipe nightOptions(Context c) {
         String s = sp(c).getString("ob_night_merge", null);
-        return s == null ? MergeRecipe.night() : MergeRecipe.parse(s);
+        if( s == null )
+            return MergeRecipe.night();
+        MergeRecipe r = stored(s);
+        if( !s.contains("toneamount=") )
+            r.raw = true; // from 0.5.0 on night series use RAW by default
+        return r;
     }
     static void setNightOptions(Context c, MergeRecipe r) { sp(c).edit().putString("ob_night_merge", r.toString()).apply(); }
 

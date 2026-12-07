@@ -1,14 +1,14 @@
-# Installation und Test LightFuse HDR Camera 0.4.0
+# Installation und Test LightFuse HDR Camera 0.5.0
 
-Stand: 6. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
+Stand: 7. November 2026. Voraussetzung am Handy: Android 10 oder neuer.
 
-**Wichtig:** Die App heißt für Android jetzt `org.lightfuse.camera` und installiert sich neben OpenBracket, nicht als Update. Tags, Favoriten, Ortsnamen und Einstellungen bleiben in der alten App. Alte Fotos findest du in der Galerie über „Alle Ordner“. Dein Paket-Tool muss auf die neue ID umgestellt werden, der Signierschlüssel bleibt.
+0.5.0 installiert sich als Update über 0.4.0 (gleiche ID `org.lightfuse.camera`, gleicher Schlüssel, versionCode 7).
 
 ## Bauen
 
 ```bash
-unzip LightFuse-0.4.0-source.zip
-cd lightfuse-0.4.0
+unzip LightFuse-0.5.0-source.zip
+cd lightfuse-0.5.0
 ./scripts/android/build-apk.sh --test
 ./scripts/android/build-apk.sh
 ```
@@ -20,7 +20,19 @@ sudo dnf install curl unzip python3
 ./scripts/android/build-apk.sh --setup
 ```
 
-Ergebnis: `~/lightfuse-out/LightFuse-0.4.0.apk`
+Ergebnis: `~/lightfuse-out/LightFuse-0.5.0.apk`. Die Version liest das Skript aus `app/build.gradle`, `--version` zeigt sie an. `--test` gibt jetzt auch die Zeile `Tests run: …` aus.
+
+### Bauen, prüfen und abliefern in einem Lauf
+
+Neu im Paket ist `scripts/android/build-and-deliver.sh`. Es nimmt die Version aus `app/build.gradle` und prüft genau die eben gebaute APK. Passen versionName oder versionCode nicht, bricht es ab, bevor etwas kopiert oder versandt wird.
+
+```bash
+./scripts/android/build-and-deliver.sh
+# Ziel und Telegram nach Bedarf:
+LF_DELIVER_DIR=~/Downloads/_LightFuseHDR/V0-5-0 TG_NOTIFY=~/bin/tg_notify.sh ./scripts/android/build-and-deliver.sh
+```
+
+Stufen: check, apk-build, unit-tests, dependencies, apk-verify, deliver, telegram-apk. Protokolle liegen in `build-run/logs`. Ohne `tg_notify.sh` wird Telegram übersprungen. Hast du dein eigenes Skript behalten, ersetze dort die feste Zeile `apk=…/LightFuse-0.4.0.apk` durch `apk="$HOME/lightfuse-out/LightFuse-$(./scripts/android/build-apk.sh --version).apk"`.
 
 ## Aufs Handy
 
@@ -44,53 +56,55 @@ rm -rf ~/Android/Sdk ~/.gradle    # nur, wenn du keine anderen Android-Apps mehr
 
 Fotos liegen in `DCIM/LightFuse`, Originale im Unterordner `Originale`. Ältere Fotos bleiben in `DCIM/OpenBracket`. Tags, Favoriten und Ortsnamen werden mit der App gelöscht.
 
-## Testliste für 0.4.0
+## Testliste für 0.5.0
 
-0.4.0 installiert sich als Update über 0.3.0.
+Bitte zum Vergleich jeweils dasselbe Motiv mit der Pixel-Kamera (GCam), Open Camera, LightFuse Foto, LightFuse HDR und LightFuse Nacht aufnehmen, bei Nacht mit „Einzelbilder behalten“ an.
 
 | Nr. | Prüfen | Erwartet |
 |---|---|---|
-| 1 | Sucher, Knopf `3×1` oben | Auswahl 3×1, 3×2, 5×1, 5×2, 7×1, Auto; Kopfzeile zeigt die Wahl |
-| 2 | Einstellungen, Abschnitt Merge-Optionen | Dieselben Schalter wie im Zahnrad, Änderung gilt auch dort |
-| 3 | Zahnrad, Tonwerte Schatten, Klar, Nacht | Nur mit eigenem Merger, sichtbar verschieden |
-| 4 | Filter wählen, Regler ändern, FAV, „Als Favorit speichern“ | Favorit erscheint unter FAV mit Vorschau |
-| 5 | Neues Foto, FAV, Favorit antippen | Filter, Stärke und vier Regler springen um; lang drücken löscht |
-| 6 | Zahnrad, Rezept | Eingebaute Rezepte und deine Favoriten mit ★ |
-| 7 | Einstellungen, Dateinamen, zum Beispiel `Urlaub_{Datum}_{Zeit}` | Vorschau passt, neue Fotos heißen so |
-| 8 | Modus Nacht, Sucher | Kreise auf hellen Punkten, beim Wackeln ein Schatten, Text Ruhig / Bewegung |
-| 9 | Nacht in sehr dunklem Raum | Text „Zu dunkel … Lagesensor“, Auslösen trotzdem bei Ruhe |
-| 10 | Nacht aus der Hand, Auslöser | „Warte auf Ruhe“, dann Serie aus 9 Bildern (2 dunkle), dann Serienprüfung |
-| 11 | Nacht aufgelegt oder Stativ | Text „Ruhig wie auf Stativ“, längere Einzelbelichtung, weniger Rauschen |
-| 12 | Nachtbild speichern | Einzelbilder werden gelöscht, das Ergebnis heißt `…_NIGHT_HDR.jpg` |
-| 13 | Einzelbilder behalten an, Serie in der Galerie öffnen | Knopf „Einzelbilder löschen“ |
-| 14 | Lampe nachts, Lichter beruhigen aus und an | An: kleinerer Schein und kleinere Sterne um die Lampe |
-| 15 | Lampe mit grünem Reflexpunkt, aus der Hand, Reflexpunkte entfernen an | Punkt verschwindet, Hinweis „1 Reflexpunkt entfernt“; auf Stativ wird nichts entfernt |
-| 16 | RAW+JPEG, HDR, Zahnrad RAW-Merge an, Weiter | Ergebnis aus den DNG, richtige Farben und Ausrichtung |
-| 17 | Galerie, Knopf `▾ LightFuse` | Wechsel zu DCIM, Pictures, Alle |
-| 18 | Galerie, Foto lang drücken | Leiste mit HDR, Löschen, Umbenennen |
-| 19 | Fremdes Foto umbenennen oder löschen | Android fragt einmal nach Erlaubnis |
-| 20 | Foto öffnen, links und rechts wischen | Nächstes und vorheriges Foto |
-| 21 | Foto antippen | Vollbild mit Zurück, Wischen geht auch dort |
-| 22 | Fotoangaben | Zeile mit Pixeln und MP, zum Beispiel 4080 × 3072 Pixel · 12,5 MP |
-| 23 | Karte, Kreis antippen | Sofort Leiste mit kleinen Vorschauen, Bilder laden nacheinander, Kreis weiß umrandet |
-| 24 | Karte herauszoomen | Kreise fassen sich zusammen, Zahl im Kreis |
+| 1 | Modus Foto, irgendwo ins Bild tippen | Weißer Kreis an der Stelle, grün wenn scharf, rot wenn nicht; ohne Tippen kleiner Kreis in der Mitte, wenn die Kamera nachstellt |
+| 2 | Foto, zweimal schnell tippen | Fokus wieder automatisch in der Mitte |
+| 3 | Filter wählen, neues Foto | Stärke startet bei 70 %, nicht 100 % |
+| 4 | Zahnrad, Tonverfahren Detail, Schatten oder Klar | Schieber „Stärke Tonverfahren“ mit 70 %; bei 0 % wie Natürlich |
+| 5 | Zahnrad | Schalter „Rauschminderung im Dunkeln“, standardmäßig an |
+| 6 | Fertiges HDR-Bild, Bilddetails am PC (z. B. `exiftool -ImageDescription`) | „LightFuse 0.5.0 HDR · n Bilder · Stufen … EV · Ton …“ |
+| 7 | Nacht, Sucher | Bis zu 5 Punkte auf Lampen, Lichtpunkten oder Ecken, sie bleiben stehen und springen nicht; Analyse etwas langsamer |
+| 8 | Nacht, Auslöser | Phase 1 etwa 3,6 s: „Ruhig halten · Belichtungen prüfen“, der Sucher wird dunkel, hell, normal; Kreis mit Punkt in der Mitte |
+| 9 | Nacht, Phase 2 | Sucher läuft weiter und wechselt die Helligkeit je Stufe; Zeitleiste „Bild 4 von 15 · −1 EV“ |
+| 10 | Phase 2, Handy bewegen | Punkte und Punkt im Kreis werden gelb oder rot, die Aufnahme wartet; nach höchstens 4 s je Bild geht es trotzdem weiter |
+| 11 | Nach der Serie | Serienprüfung mit „Automatik vergleicht …“, dann Zeile „Automatik: Tonverfahren · Bilder · +x EV · Formen x % gleich“ |
+| 12 | Serienprüfung Nacht | Einzelbilder aufgehellt angezeigt, Beschriftung „Stufe 2 von 5“, „Bewegung 0,4 px“ |
+| 13 | Nacht mit RAW (Standard an) | Ordner Originale enthält 15 DNG; Ergebnis aus den DNG |
+| 14 | Sehr dunkler Wald, Nacht gegen 0.4.0 | Keine bunten Flecken mehr in den Schatten, Filmisch und Nacht nicht mehr schwarz |
+| 15 | Einstellungen, Nachtmodus | Belichtungsstufen 3/5/7, Bilder pro Stufe 1–5, RAW bei Nachtserien, Automatische Wahl |
+| 16 | Galerie, Kopfleiste | Galerie-Name, Ordnersymbol, Sortieren, Karte, ⋮ – alles lesbar |
+| 17 | Ordnersymbol | Liste LightFuse, DCIM, Pictures, Alle |
+| 18 | ⋮ | Auswählen, Alle Ordner, Originale zeigen, Eigenschaften |
+| 19 | ⋮ › Auswählen, mehrere Fotos antippen | Häkchen, Leiste mit Anzahl, HDR, Löschen, Verschieben, Umbenennen, Alle, Eigenschaften |
+| 20 | Mehrere verschieben nach Pictures oder neuem Ordner | Fotos dort, Android fragt bei fremden Fotos einmal |
+| 21 | Mehrere umbenennen | Name mit _01, _02 … in angezeigter Reihenfolge |
+| 22 | Eigenschaften | Ort, Anzahl, HDR/Filter/RAW, mit Ort, Größe, Zeitraum |
+| 23 | Foto öffnen, links und rechts wischen, auch über dem Text darunter | Nächstes und vorheriges Foto; am Ende Hinweis „Letztes Foto“ |
 
-**Bitte messen:** Dauer einer Nachtserie mit 9 und 15 Bildern bis zur Serienprüfung und bis zum fertigen Bild, und Dauer des RAW-Merge.
+**Bitte messen:** Dauer der Nachtserie 5×3 mit und ohne RAW bis zur Serienprüfung, Dauer der Automatik und des fertigen Bildes.
 
-**Bei Fehlern bitte schicken:** Nummer aus der Liste, Handymodell und den Bericht aus der Geräteprüfung. Bei Bau-Fehlern die Ausgabe von `--check` und die letzten 40 Zeilen.
+**Bei Fehlern bitte schicken:** Nummer aus der Liste, Bildschirmfoto und bei Bau-Fehlern die Protokolle aus `build-run/logs`.
 
 ## Grenzen dieser Version
 
-- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 41 Unit-Tests und simulierte Belichtungsreihen.
+- Die neuen Teile sind nicht mit Gradle gebaut und liefen auf keinem Gerät. Geprüft sind die Kompilierung gegen Android 15 mit selbst geschriebenem AndroidX-Ersatz, 51 Unit-Tests und simulierte Nachtserien aus dem Waldbild.
+- Nacht: Die Freigabe pro Bild nutzt die langsame Serienaufnahme der Kamera. Während einer langen Belichtung steht der Sucher für diese Zeit still. Der Vergleich der Punkte über verschiedene Belichtungen ist auf echten Geräten noch nicht erprobt; ohne erkennbare Punkte gilt der Lagesensor.
+- Die Automatik bewertet auf kleinen Vorschauen. Sie wählt aus den vorhandenen Bildern und Tonverfahren, sie erfindet nichts dazu. Ihre Gewichtung ist ein erster Stand und braucht deine Vergleichsbilder.
+- RAW bei Nachtserien bis 21 Bilder. Die DNG bleiben bis zum Ende der Serie im Speicher.
 - Die Oberfläche bleibt hochkant, Symbole drehen sich im Querformat nicht mit.
-- RAW-Merge: einfache Farbentwicklung (bilinear), ohne Rauschminderung und ohne Objektivkorrektur außer den Objektivschatten. Die Vorschau der Serienprüfung kommt weiter aus den JPEGs. Nachtserien über 7 Bilder speichern kein RAW.
+- RAW-Merge: einfache Farbentwicklung (bilinear), ohne Rauschminderung und ohne Objektivkorrektur außer den Objektivschatten. Die Vorschau der Serienprüfung kommt weiter aus den JPEGs.
 - Beide Merger richten Bilder nur durch Verschieben aus, Drehung bleibt sichtbar. Bei Geisterbildern bleibt an Stellen, die im hellen Bild ausgefressen sind, das Bild dort etwas dunkler.
 - Der eigene Merger braucht freien Speicherplatz: etwa 200 MB bei 12,5 MP als temporäre Datei, sie wird danach gelöscht.
 - Das Pixel 10 Pro meldet Ultra High Resolution nicht. Über 12,5 MP gibt es dort nicht.
 - Die Messzonen nutzen das Sucherbild. Bei stark überstrahlten Stellen ist die Belichtung eine Schätzung.
 - Sehr große Auflösungen werden beim Merge verkleinert, wenn der freie Speicher nicht reicht.
 - Automatische Zonen werten nur das Sucherbild aus, nicht Motive wie Gesichter.
-- Nachtmodus ist eine erste Fassung: Kontrollpunkte nur im Sucher, Ausrichtung nur durch Verschieben, keine Drehung. Die Länge der Einzelbelichtung begrenzt das Handy.
+- Nachtmodus: Ausrichtung nur durch Verschieben, keine Drehung. Die Länge der Einzelbelichtung begrenzt das Handy.
 - Lichter beruhigen hilft gegen Schein und ausgefressene Sterne, nicht gegen Lichtstrahlen, die in der Optik entstehen. Lichtbalken und Schleier werden nicht entfernt.
 - Reflexpunkte werden nur erkannt, wenn sich das Handy zwischen den Bildern etwas bewegt hat. Optische Mitte = Bildmitte.
 - Filter sind Farbmatrizen, außer den beiden SuperHDR-Filtern. Noch kein Filmlook, keine LUTs, keine Körnung.
