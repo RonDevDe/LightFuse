@@ -1,56 +1,132 @@
-# LightFuse HDR Camera
+<p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="94" alt="LightFuse – Kamera mit farbiger Linse"></p>
+<h1 align="center">LightFuse HDR Camera</h1>
+<p align="center"><strong>Lichter bewahren. Schatten sichtbar machen. Bilder selbst gestalten.</strong><br>HDR-Fotografie für Android · Verarbeitung auf dem Gerät · Open Source</p>
 
-Open-Source-HDR-Kamera für Android. LightFuse nimmt Belichtungsreihen auf und fügt sie auf dem Handy zu einem HDR-Bild zusammen – ohne Cloud, ohne Konto, ohne Werbung und ohne Google-Dienste. Lizenz: GPL-3.0-or-later.
+<p align="center"><a href="https://github.com/RonDevDe/LightFuse/releases/download/v0.5.5/LightFuse-0.5.5.apk"><strong>Android-APK herunterladen · 0.5.5</strong></a> · <a href="#erste-schritte">Erste Schritte</a> · <a href="https://github.com/RonDevDe/LightFuse/issues/new">Feedback geben</a></p>
 
-> **Testphase (0.x):** Funktionen und Bedienung ändern sich noch. Rückmeldungen gern als Issue.
+![LightFuse: HDR-Aufnahmen auf dem Smartphone zusammenführen, Bewegung in der Serie prüfen und die Bildqualität beurteilen. Gezeigt werden vorhandene App-Screenshots.](docs/bilder/lightfuse-ueberblick.png)
 
-## Funktionen
+Ein heller Himmel, dunkle Schatten und ein Motiv dazwischen: LightFuse nimmt unterschiedlich belichtete Bilder auf und führt sie auf deinem Smartphone zusammen. Prüfe die Serie, wähle einen Bildlook und speichere deine Variante – ohne Cloudverarbeitung, eigenes Konto oder Werbung.
 
-- HDR-Reihen mit 3, 5 oder 7 Bildern, drei Messzonen für Lichter, Mitten und Schatten
-- Eigener Merger mit Kachel-Ausrichtung (Verschiebung, Drehung, Perspektive) und sieben Tonwertverfahren
-- Serienprüfung mit Merge-Vorschau, Überlagerung und roten Abweichungsflächen
-- Galerie mit Ordnern, Favoriten und Karte (OpenStreetMap)
-- Fotoansicht mit Bildvergleich, Histogramm, Schärfe in 9 Bereichen und Metadaten
-- Filter, Regler und Varianten
-- Optional RAW (DNG)
-- Testfunktion **Twilight** (Mehrfachaufnahme für Dämmerung), standardmäßig aus: Einstellungen › Entwickleroptionen
+> [!NOTE]
+> **LightFuse ist in der Testphase (0.x).** Die veröffentlichte APK ist **0.5.5**; der Quellstand dieses Hauptzweigs trägt **0.5.6**. Funktionen und Bedienung können zwischen diesen Ständen abweichen. Die Screenshots zeigen vorhandene Teststände, keine zugesicherte Darstellung jedes Releases.
 
-## Installieren
+## Download und Installation
 
-- Fertige APK: unter [Releases](https://github.com/RonDevDe/LightFuse/releases) herunterladen und auf dem Handy öffnen.
-- Android 10 oder neuer.
+| Für dein Gerät | Download | Voraussetzung |
+| :--- | :--- | :--- |
+| Android-Smartphone oder -Tablet | [**LightFuse-0.5.5.apk**](https://github.com/RonDevDe/LightFuse/releases/download/v0.5.5/LightFuse-0.5.5.apk) | Android 10 oder neuer; Kamerafunktionen sind geräteabhängig |
 
-## APK selbst bauen (Linux)
+[Release-Notizen zu 0.5.5](https://github.com/RonDevDe/LightFuse/releases/tag/v0.5.5) · [Alle Veröffentlichungen](https://github.com/RonDevDe/LightFuse/releases) · [Quellcode](https://github.com/RonDevDe/LightFuse/tree/main)
+
+1. Lade die APK **aus diesem Repository** auf dein Android-Gerät.
+2. Öffne sie im Dateimanager. Falls Android nachfragt, erlaube dieser Quelle die Installation; die Freigabe kannst du danach wieder entziehen.
+3. Starte LightFuse und erteile die Berechtigungen für die Funktionen, die du verwenden möchtest.
+
+Du brauchst zum Installieren weder Git noch Entwicklungswerkzeuge. Eine Windows- oder Linux-Anwendung wird hier nicht angeboten.
+
+> [!IMPORTANT]
+> **Vor einem Update Fotos und wichtige Daten sichern.** Ein direktes Update benötigt dieselbe App-ID und einen passenden Signierschlüssel. Bei einem Signaturkonflikt nicht vorschnell deinstallieren: App-interne Daten können dabei verloren gehen. Verwende möglichst denselben Installationsweg wie bisher.
+
+## Was du mit LightFuse machen kannst
+
+| Bereich | Möglichkeiten im aktuellen Quellstand |
+| :--- | :--- |
+| **HDR aufnehmen** | Belichtungsreihen mit 3, 5 oder 7 Bildern; Messzonen für Lichter, Mitten und Schatten |
+| **Serie prüfen** | Merge-Vorschau, Überlagerung und rote Abweichungsflächen zum Beurteilen von Bewegung |
+| **Bilder ausrichten** | Kachelbasierte Ausrichtung für Verschiebung, Drehung und Perspektive beim Zusammenführen |
+| **Bildlook gestalten** | Sieben Tonwertverfahren sowie Regler und Filter; Varianten speichern |
+| **Qualität beurteilen** | Bildvergleich, Histogramm, Schärfebewertung in neun Bereichen und Metadaten |
+| **Fotos wiederfinden** | Galerie mit Ordnern und Favoriten; optionale OpenStreetMap-Karte |
+| **RAW ergänzen** | Optional DNG zusätzlich zu JPEG, soweit Kamera und Aufnahmemodus es unterstützen |
+
+## Erste Schritte
+
+1. **Mit einer normalen HDR-Serie beginnen.** Wähle zunächst eine kurze Reihe und halte das Gerät ruhig. Bewegte Motive können auch bei automatischer Ausrichtung Artefakte erzeugen.
+2. **Lichter und Schatten beurteilen.** Nutze die Messzonen und kontrolliere anschließend die Serie. Die Überlagerung und die Abweichungsansicht helfen dabei, problematische Einzelbilder zu erkennen.
+3. **Zusammenführen und gestalten.** Vergleiche die Tonwertverfahren, passe das Ergebnis an und speichere eine Variante. Wenn du später neu bearbeiten möchtest, prüfe vorher die Einstellung zum Aufbewahren der Originale.
+
+### Bewegung erkennen, statt Fehler zu übersehen
+
+<p align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="330" alt="Serienprüfung mit roten Abweichungsflächen, Einzelbildauswahl und Zusammenführen"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="330" alt="Fotoansicht mit Farbhistogramm und Schärfebewertung in neun Bereichen"></p>
+
+**Links:** Serienprüfung mit roten Abweichungsflächen und Auswahl der Einzelbilder. **Rechts:** Histogramm und lokale Schärfebewertung. Die Anzeigen helfen beim Vergleichen; sie ersetzen keine Beurteilung des fertigen Fotos.
+
+### Varianten in der Galerie vergleichen
+
+<p align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="660" alt="Galerie mit mehreren HDR-Filtervarianten desselben Herbstmotivs"></p>
+
+Bewahre unterschiedliche Bearbeitungen auf und vergleiche sie in der Galerie. Welche Originale und HDR-Basisbilder zusätzlich gespeichert werden, legst du in den Einstellungen fest.
+
+## Kamera-Kompatibilität und Testfunktionen
+
+**Auflösung und RAW sind geräteabhängig.** LightFuse kann hohe JPEG-Auflösungen aus den von Android gemeldeten Kamerafähigkeiten anbieten. Ein 50-Megapixel-Sensor bedeutet jedoch nicht automatisch, dass die Firmware diese Ausgabe auch Drittanbieter-Apps bereitstellt. Eine pauschale 50-MP-Zusage für Google-Pixel-Pro-Geräte gibt es derzeit nicht; RAW kann im Maximum-Resolution-Modus eingeschränkt sein.
+
+**Twilight ist eine experimentelle Mehrfachaufnahme für Dämmerung und Restlicht.** Sie ist standardmäßig ausgeschaltet und lässt sich unter Einstellungen → Entwickleroptionen aktivieren. Verwende für erste Versuche die Standardeinstellungen. Je nach Gerät und Szene können Aufnahme und Verarbeitung deutlich länger dauern; die Funktion ist kein Ersatz für einen bereits vollständig abgestimmten Nachtmodus.
+
+## Daten und Datenschutz
+
+HDR-Zusammenführung und Bildbearbeitung laufen auf deinem Gerät. LightFuse benötigt kein eigenes Konto und keine Google-Dienste. **Die optionale Online-Karte ist eine Ausnahme vom Offline-Betrieb:** Sie lädt Kartenkacheln; dabei sieht der Anbieter unter anderem deine IP-Adresse und die angefragten Kartenbereiche. Kartendaten: © OpenStreetMap-Mitwirkende, siehe [Lizenzen und Dienste](LICENSES.md).
+
+Fotos und Metadaten können sensible Informationen enthalten. Prüfe vor dem öffentlichen Teilen insbesondere Ortsangaben. Die angebotenen Bereinigungsfunktionen sind keine Garantie vollständiger Anonymisierung aller Dateivarianten. Lade keine privaten Originalbilder oder Standortdaten unüberlegt in öffentliche Issues hoch.
+
+## Feedback und Mitmachen
+
+[**Fehler melden oder eine Verbesserung vorschlagen**](https://github.com/RonDevDe/LightFuse/issues/new)
+
+Hilfreich sind Gerätemodell, Android-Version, LightFuse-Version, Aufnahmemodus, nachvollziehbare Schritte und das erwartete Ergebnis. Bei Auflösungsproblemen bitte zusätzlich die gewählte Auflösung und die tatsächlichen Dateidimensionen nennen. Beispielbilder nur teilen, wenn du deren Veröffentlichung erlauben kannst und sensible Inhalte entfernt hast.
+
+**Mögliche Weiterentwicklung:** Geräteprüfung für hohe Auflösungen, nachvollziehbare Stabilisierung und schnellere Twilight-Verarbeitung. Das sind Prüf- und Entwicklungsziele, keine bereits veröffentlichten Verbesserungen.
+
+## Open Source und Herkunft
+
+LightFuse steht unter **[GPL-3.0-or-later](gpl-3.0.txt)**, einer OSI-anerkannten Copyleft-Lizenz. Die Kamerasteuerung beruht auf **Open Camera von Mark Harman und Mitwirkenden**; LightFuse ergänzt eine eigene Oberfläche und Bildverarbeitung.
+
+[Herkunft und Änderungen](NOTICE.md) · [Drittanbieter-Lizenzen und Dienste](LICENSES.md) · [Veröffentlichungen und Versionsstände](https://github.com/RonDevDe/LightFuse/releases)
+
+<details>
+<summary><strong>Für Entwickler: APK unter Linux bauen und installieren</strong></summary>
+
+Die folgenden Befehle gelten im Quellordner dieses Repositorys. Im lokalen CodingProjects-Arbeitsbereich liegt dieser unter `LightFuse/Code/`.
 
 ```bash
-unzip LightFuse-0.5.6-source.zip
-cd lightfuse-0.5.6
-./scripts/android/build-apk.sh --check   # zeigt, was fehlt
-./scripts/android/build-apk.sh --setup   # einmalig: JDK 21 und Android-SDK, etwa 3 GB
-./scripts/android/build-apk.sh           # baut ~/lightfuse-out/LightFuse-0.5.6.apk
+./scripts/android/build-apk.sh --check   # zeigt fehlende Voraussetzungen
+./scripts/android/build-apk.sh --setup   # lädt JDK 21 und Android-SDK, etwa 3 GB
+./scripts/android/build-apk.sh           # baut den aktuellen Quellstand
 ```
 
-Grundpakete, falls `--check` sie anmahnt: `sudo dnf install curl unzip python3` (Fedora) oder `sudo apt install curl unzip python3` (Ubuntu)
+Für ein entpacktes Quellarchiv zuerst in dessen Projektordner wechseln. Der aktuelle Quellstand baut 0.5.6; er ist nicht identisch mit der oben verlinkten APK 0.5.5.
 
-## Aufs Handy
-
-Datei kopieren und im Dateimanager antippen, oder per USB-Debugging:
+Grundpakete, falls `--check` sie anmahnt:
 
 ```bash
-sudo dnf install android-tools        # Ubuntu: sudo apt install adb
+# Fedora
+sudo dnf install curl unzip python3
+# Ubuntu
+sudo apt install curl unzip python3
+```
+
+APK auf das Gerät kopieren und im Dateimanager öffnen. Alternativ mit eingerichtetem USB-Debugging:
+
+```bash
+# Fedora: sudo dnf install android-tools
+# Ubuntu: sudo apt install adb
 ./scripts/android/build-apk.sh --install
 ```
 
-## Entfernen
+**Signierschlüssel erhalten und separat sichern.** Ein selbst gebautes Paket kann anders signiert sein als die veröffentlichte APK und sich dann nicht direkt darüber installieren lassen. Die lokale Schlüsselablage `~/.openbracket-android` nicht als vermeintlichen Build-Cache löschen. Schlüssel und Kennwörter niemals in das öffentliche Repository aufnehmen. SDK und Gradle-Cache können außerdem von anderen Android-Projekten verwendet werden.
+
+</details>
+
+<details>
+<summary><strong>App entfernen und Daten aufbewahren</strong></summary>
+
+LightFuse über die Android-Einstellungen deinstallieren oder mit eingerichtetem ADB:
 
 ```bash
-adb uninstall org.lightfuse.camera      # oder am Handy normal deinstallieren
-rm -rf ~/Android/Sdk ~/.gradle ~/.openbracket-tools ~/lightfuse-out
-rm -rf ~/.openbracket-android            # enthält den Signierschlüssel, nur löschen, wenn keine Updates mehr nötig sind
+adb uninstall org.lightfuse.camera
 ```
 
-`~/Android/Sdk` und `~/.gradle` nutzen auch andere Android-Projekte. Wenn du solche weiter baust, lass diese beiden stehen.
+Fotos im gemeinsamen Ordner `DCIM/LightFuse` bleiben normalerweise erhalten; Tags, Favoriten und Ortsnamen im App-Speicher werden gelöscht. Sichere benötigte Fotos und Informationen trotzdem vorab außerhalb der App. Die Deinstallation der App erfordert kein Löschen deiner Entwicklungswerkzeuge oder Signierschlüssel.
 
-Fotos bleiben beim Deinstallieren in `DCIM/LightFuse`. Tags, Favoriten und Ortsnamen werden mit der App gelöscht.
-
-Herkunft und Lizenzen: `NOTICE.md`, `LICENSES.md`.
+</details>
