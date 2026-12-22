@@ -1,6 +1,7 @@
 <p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="94" alt="LightFuse – Kamera mit farbiger Linse"></p>
 <h1 align="center">LightFuse HDR Camera</h1>
-<p align="center"><strong>Lichter bewahren. Schatten sichtbar machen. Bilder selbst gestalten.</strong><br>HDR-Fotografie für Android · Verarbeitung auf dem Gerät · Open Source</p>
+<p align="center"><strong>Deine Bilder brauchen keine Cloud. Deine Kamera kein Konto.</strong><br>HDR-Fotografie für Android · Offen zum Mitgestalten</p>
+<p align="center"><em>Mit Leidenschaft entwickelt. Offen zum Mitgestalten. Datenschutz aus Überzeugung.</em></p>
 
 <p align="center"><a href="https://github.com/RonDevDe/LightFuse/releases/download/v0.5.5/LightFuse-0.5.5.apk"><strong>Android-APK herunterladen · 0.5.5</strong></a> · <a href="#erste-schritte">Erste Schritte</a> · <a href="https://github.com/RonDevDe/LightFuse/issues/new">Feedback geben</a></p>
 
@@ -10,6 +11,20 @@ Ein heller Himmel, dunkle Schatten und ein Motiv dazwischen: LightFuse nimmt unt
 
 > [!NOTE]
 > **LightFuse ist in der Testphase (0.x).** Die veröffentlichte APK ist **0.5.5**; der Quellstand dieses Hauptzweigs trägt **0.5.6**. Funktionen und Bedienung können zwischen diesen Ständen abweichen. Die Screenshots zeigen vorhandene Teststände, keine zugesicherte Darstellung jedes Releases.
+
+## Warum ich LightFuse entwickle
+
+Ich möchte Software nutzen, bei der ich selbst entscheiden kann, was mit meinen Daten passiert. Gerade Fotos sind persönlich. Für ihre Bearbeitung sollten sie nicht erst auf einen fremden Server hochgeladen werden müssen.
+
+Mit LightFuse möchte ich zeigen, wie viel direkt auf dem Smartphone möglich ist: unterschiedlich belichtete Aufnahmen zusammenführen, Ergebnisse vergleichen und selbst über den Bildlook entscheiden. Ohne eigenes Konto und ohne Werbung.
+
+Dass ich dabei auf Open Camera aufbauen kann, verdanke ich der Arbeit anderer. Für mich gehört deshalb dazu, auch LightFuse offen weiterzugeben. Wer die App nutzt, soll den Quellcode ansehen, daraus lernen und Verbesserungen beitragen können.
+
+LightFuse ist noch nicht fertig. Manche Kamerafunktionen sind geräteabhängig, und gerade bei Twilight gibt es noch einiges zu verbessern. Ich möchte diese Grenzen offen benennen und die App mit Rückmeldungen aus der Praxis weiterentwickeln.
+
+**Ronny · [RonDevDe](https://github.com/RonDevDe)**
+
+> **Auf Open Source aufgebaut. Für die Community weiterentwickelt.**
 
 ## Download und Installation
 
@@ -72,6 +87,8 @@ Fotos und Metadaten können sensible Informationen enthalten. Prüfe vor dem öf
 
 ## Feedback und Mitmachen
 
+**Du musst nicht programmieren können, um LightFuse besser zu machen.** Ein nachvollziehbarer Fehlerbericht, ein Gerätetest oder ein Hinweis auf eine unverständliche Einstellung hilft ebenfalls. Bitte teile nur Bilder und Informationen, die öffentlich sein dürfen.
+
 [**Fehler melden oder eine Verbesserung vorschlagen**](https://github.com/RonDevDe/LightFuse/issues/new)
 
 Hilfreich sind Gerätemodell, Android-Version, LightFuse-Version, Aufnahmemodus, nachvollziehbare Schritte und das erwartete Ergebnis. Bei Auflösungsproblemen bitte zusätzlich die gewählte Auflösung und die tatsächlichen Dateidimensionen nennen. Beispielbilder nur teilen, wenn du deren Veröffentlichung erlauben kannst und sensible Inhalte entfernt hast.
@@ -79,6 +96,8 @@ Hilfreich sind Gerätemodell, Android-Version, LightFuse-Version, Aufnahmemodus,
 **Mögliche Weiterentwicklung:** Geräteprüfung für hohe Auflösungen, nachvollziehbare Stabilisierung und schnellere Twilight-Verarbeitung. Das sind Prüf- und Entwicklungsziele, keine bereits veröffentlichten Verbesserungen.
 
 ## Open Source und Herkunft
+
+**Ich baue auf der Arbeit anderer auf und gebe meine Arbeit offen zurück.**
 
 LightFuse steht unter **[GPL-3.0-or-later](gpl-3.0.txt)**, einer OSI-anerkannten Copyleft-Lizenz. Die Kamerasteuerung beruht auf **Open Camera von Mark Harman und Mitwirkenden**; LightFuse ergänzt eine eigene Oberfläche und Bildverarbeitung.
 
