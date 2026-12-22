@@ -26,6 +26,34 @@ LightFuse ist noch nicht fertig. Manche Kamerafunktionen sind geräteabhängig, 
 
 > **Auf Open Source aufgebaut. Für die Community weiterentwickelt.**
 
+### Seit November 2026 in Entwicklung
+
+Die ersten erhaltenen Versionsunterlagen stammen vom **5. November 2026**, damals noch unter dem Arbeitstitel **OpenBracket**. Die Entwicklung begann damit vor der späteren GitHub-Veröffentlichung.
+
+<details>
+<summary><strong>Versionsstände mit Datum ansehen</strong></summary>
+
+Die Daten nennen **dokumentierte Entwicklungsstände**, nicht zwingend den ersten Erstellungstag oder eine Veröffentlichung. Mehrere Versionen wurden erst am 7. Dezember in Git übernommen; ihre Commitdaten bleiben unverändert.
+
+| Version | Dokumentierter Stand |
+| :--- | :--- |
+| 0.1.0 · OpenBracket | 05.11.2026 |
+| 0.2.0 · OpenBracket | 05.11.2026 |
+| 0.2.2 · LightFuse | 06.11.2026 |
+| 0.3.0 | 06.11.2026 |
+| 0.4.0 | 06.11.2026 |
+| 0.5.0 | 07.11.2026 |
+| 0.5.1 | 08.11.2026 |
+| 0.5.2 | 08.11.2026 |
+| 0.5.3 | 08.11.2026 |
+| 0.5.4 | 08.11.2026 |
+| 0.5.5 | 28.11.2026 |
+| 0.5.6 | 07.12.2026 |
+
+[Versionschronik mit Beleggrundlagen und Git-Tags](docs/Versionschronik.md)
+
+</details>
+
 ## Download und Installation
 
 | Für dein Gerät | Download | Voraussetzung |
